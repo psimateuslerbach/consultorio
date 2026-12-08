@@ -135,7 +135,7 @@ function formCadastro(c, novo) {
     <div class="cols">
       ${campo('Status', `<select name="status">${opts(Object.entries(STATUS_CLIENTE), c.status)}</select>`)}
       ${campo('Início das sessões', inp('inicio', c.inicio, 'type="date"'))}
-      ${campo('Serviço', `<select name="servicoId">${optsServicos(c.servicoId)}</select>`)}
+      ${campoServico('Serviço', c.servicoId)}
       ${campo('Modalidade', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], c.modalidade)}</select>`)}
       ${campo('Grupo (anamnese)', `<select name="grupo">${opts(Object.entries(GRUPOS_ANAMNESE), c.grupo)}</select>`)}
     </div>
@@ -207,7 +207,7 @@ SUBMIT.salvarCliente = (f, d) => {
   const c = novo ? clienteNovo() : cliente(f.dataset.id);
   if (!c) return;
   if (!d.nome.trim()) { toast('Informe o nome.'); return; }
-  const statusAntes = c.status;
+  const statusAntes = c.status, servicoAntes = c.servicoId;
   Object.assign(c, { nome: d.nome.trim(), nomeSocial: d.nomeSocial.trim(), celular: d.celular, email: d.email, cpf: d.cpf, rg: d.rg, nascimento: d.nascimento, genero: d.genero, obs: d.obs, status: d.status, inicio: d.inicio, servicoId: d.servicoId, modalidade: d.modalidade, grupo: d.grupo });
   const desde = c.plano.tipo === 'mensal' && !novo ? c.plano.desde : (novo && d.inicio ? mesDe(d.inicio) : mesDe(hoje()));
   delete c.importado; // editado à mão: não some mais ao desfazer uma importação
@@ -223,6 +223,11 @@ SUBMIT.salvarCliente = (f, d) => {
       D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada).forEach(sr => encerrarSerie(sr.id, hoje()));
       D.sessoes = D.sessoes.filter(s => !futuras.includes(s) || temAnotacao(s));
     }
+  }
+  // Trocou o serviço: o horário fixo e as próximas sessões que usavam o anterior acompanham
+  if (!novo && servicoAntes !== c.servicoId) {
+    D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada && sr.servicoId === servicoAntes).forEach(sr => { sr.servicoId = c.servicoId; });
+    D.sessoes.filter(x => x.clienteId === c.id && x.data >= hoje() && aguardando(x) && !x.pagamentoId && x.servicoId === servicoAntes).forEach(x => { x.servicoId = c.servicoId; });
   }
   // Sessões futuras ainda não pagas acompanham o novo valor do plano
   if (!novo) D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId).forEach(s => { s.valor = c.plano.tipo === 'sessao' ? c.plano.valor : 0; });

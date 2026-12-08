@@ -538,3 +538,9 @@ body.privado .sens { filter: blur(5px); }
 .doc-page.shell-teal .logo-block { display: flex; justify-content: flex-end; }
 .doc-page.shell-teal .logo-block .logo-propria { width: auto; max-width: 100%; }
 .doc-page.shell-minimal .watermark .logo-propria { background: none; }
+
+/* ---------- Adicionar serviço no próprio campo ---------- */
+.campo-servico label > span { display: block; font-size: 12.5px; color: var(--text-2); font-weight: 500; margin-bottom: 4px; }
+.campo-servico label > span i { color: var(--danger); font-style: normal; }
+.novo-servico { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.novo-servico input { flex: 1 1 130px; }

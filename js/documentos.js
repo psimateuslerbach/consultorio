@@ -8,7 +8,7 @@ const MARCADORES = [
   ['NASCIMENTO_CLIENTE', 'Nascimento do cliente'], ['ENDERECO_CLIENTE', 'Endereço do cliente'], ['TELEFONE_CLIENTE', 'Celular do cliente'], ['EMAIL_CLIENTE', 'E-mail do cliente'],
   ['NOME_RESPONSAVEL', 'Nome do responsável'], ['CPF_RESPONSAVEL', 'CPF do responsável'], ['PAGADOR', 'Pagador (responsável ou cliente)'], ['CPF_PAGADOR', 'CPF do pagador'],
   ['NOME_PROFISSIONAL', 'Nome do profissional'], ['CRP', 'Nº do conselho'], ['CPF_PROFISSIONAL', 'CPF do profissional'],
-  ['INICIO_ATENDIMENTO', 'Início do atendimento'], ['MODALIDADE', 'Modalidade'], ['VALOR_SESSAO', 'Valor da sessão'],
+  ['INICIO_ATENDIMENTO', 'Início do atendimento'], ['MODALIDADE', 'Modalidade'], ['SERVICO', 'Serviço (como sai no recibo)'], ['VALOR_SESSAO', 'Valor da sessão'],
   ['DATA_SESSAO', 'Data da sessão escolhida'], ['HORA_INICIO', 'Início da sessão'], ['HORA_FIM', 'Fim da sessão'],
   ['DIA', 'Dia'], ['MES', 'Mês'], ['ANO', 'Ano'], ['DATA_ATUAL', 'Data atual'], ['DATA_EXTENSO', 'Data por extenso'],
   ['DATA_PAGAMENTO', 'Data de pagamento (recibos)'], ['LISTA_SESSOES', 'Lista de sessões (recibos)'], ['VALOR_TOTAL', 'Valor total (recibos)'], ['VALOR_EXTENSO', 'Valor por extenso (recibos)'],
@@ -17,16 +17,16 @@ const MARCADORES = [
 function valoresMarcadores(c, ctx = {}) {
   const r = c?.responsavel || {}, e = c?.endereco || {}, pag = c ? pagadorDe(c) : {};
   const s = ctx.sessao, t = hoje();
-  const juntar = arr => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' e ' + arr[arr.length - 1]);
   return {
     NOME_CLIENTE: c?.nome, NOME_SOCIAL: c?.nomeSocial, CPF_CLIENTE: c?.cpf, RG_CLIENTE: c?.rg, NASCIMENTO_CLIENTE: dataBR(c?.nascimento),
     ENDERECO_CLIENTE: [e.logradouro, e.numero, e.bairro, e.cidade, e.uf].filter(Boolean).join(', '), TELEFONE_CLIENTE: c?.celular, EMAIL_CLIENTE: c?.email,
     NOME_RESPONSAVEL: r.ativo ? r.nome : '', CPF_RESPONSAVEL: r.ativo ? r.cpf : '', PAGADOR: pag.nome, CPF_PAGADOR: pag.cpf,
     NOME_PROFISSIONAL: D.perfil.nome, CRP: D.perfil.crp, CPF_PROFISSIONAL: D.perfil.cpf,
     INICIO_ATENDIMENTO: dataBR(c?.inicio), MODALIDADE: c?.modalidade === 'online' ? 'online' : 'presencial', VALOR_SESSAO: c ? moedaBR(c.plano.valor) : '',
+    SERVICO: servicosTxt(ctx.sessoes?.length ? ctx.sessoes : [s || { servicoId: c?.servicoId }]),
     DATA_SESSAO: s ? dataBR(s.data) : '', HORA_INICIO: s ? horaTxt(s.inicio) : '', HORA_FIM: s ? horaTxt(s.fim) : '',
     DIA: String(parseISO(t).getDate()), MES: MESES[parseISO(t).getMonth()], ANO: t.slice(0, 4), DATA_ATUAL: dataBR(t), DATA_EXTENSO: dataExtenso(t),
-    DATA_PAGAMENTO: ctx.dataPagamento ? dataBR(ctx.dataPagamento) : '', LISTA_SESSOES: ctx.sessoes ? juntar(ctx.sessoes.map(x => dataBR(x.data))) : '',
+    DATA_PAGAMENTO: ctx.dataPagamento ? dataBR(ctx.dataPagamento) : '', LISTA_SESSOES: ctx.sessoes ? juntarE(ctx.sessoes.map(x => dataBR(x.data))) : '',
     VALOR_TOTAL: ctx.total != null ? moedaBR(ctx.total) : '', VALOR_EXTENSO: ctx.total != null ? extenso(ctx.total) : '',
   };
 }
@@ -212,8 +212,9 @@ function totaisIRPF(ano) {
   const por = {};
   for (const pg of D.pagamentos) {
     if (!pg.data.startsWith(ano) || !(pg.valor > 0)) continue;
-    const x = (por[pg.clienteId] ||= { clienteId: pg.clienteId, total: 0, sessoes: 0, meses: {} });
+    const x = (por[pg.clienteId] ||= { clienteId: pg.clienteId, total: 0, sessoes: 0, meses: {}, lista: [] });
     x.total += pg.valor; x.sessoes += pg.sessaoIds.length + (pg.qtdSessoes || 0);
+    x.lista.push(...pg.sessaoIds.map(sessao).filter(Boolean));
     const mk = mesDe(pg.data); x.meses[mk] = (x.meses[mk] || 0) + pg.valor;
   }
   return Object.values(por).filter(x => cliente(x.clienteId)).sort((a, b) => nomeCliente(cliente(a.clienteId)).localeCompare(nomeCliente(cliente(b.clienteId)), 'pt-BR'));
@@ -223,7 +224,7 @@ function gerarReciboAnual(cid, ano) {
   const c = cliente(cid), pag = pagadorDe(c);
   const benef = pag.nome !== c.nome ? `, referente ao atendimento psicológico de ${c.nome}${c.cpf ? `, CPF ${c.cpf}` : ''}` : '';
   const conteudo = { shell: 'letterhead', cor: corDoc(), titulo: `Recibo anual de pagamentos · ${ano}`, corpo: [
-    `Recebi de ${pag.nome}${pag.cpf ? `, CPF ${pag.cpf}` : ''}, durante o ano de ${ano}, a quantia total de ${moedaBR(x.total)} (${extenso(x.total)}), por ${x.sessoes ? `${x.sessoes} ${x.sessoes === 1 ? 'sessão' : 'sessões'} de psicoterapia` : 'serviços de psicoterapia'}${benef}.`,
+    `Recebi de ${pag.nome}${pag.cpf ? `, CPF ${pag.cpf}` : ''}, durante o ano de ${ano}, a quantia total de ${moedaBR(x.total)} (${extenso(x.total)}), por ${x.sessoes ? `${x.sessoes} ${x.sessoes === 1 ? 'sessão' : 'sessões'} de ${servicosTxt(x.lista)}` : `serviços de ${servicosTxt([cliente(cid)])}`}${benef}.`,
     Object.entries(x.meses).sort().map(([mk, v]) => `${MESES[+mk.slice(5) - 1]}: ${moedaBR(v)}`).join('\n'),
     `Profissional: ${D.perfil.nome || '[seu nome]'}${D.perfil.cpf ? `, CPF ${D.perfil.cpf}` : ''}${registroProf() ? `, ${registroProf()}` : ''}. Documento para fins de declaração do Imposto de Renda.`,
   ], localData: localData(), assinaturas: assinaturaProf() };

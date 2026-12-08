@@ -96,7 +96,7 @@ ACT.editarSessao = el => {
     title: 'Editar sessão',
     body: `<form data-submit="salvarSessao" data-id="${s.id}" id="f-sess">
       <div class="cols">${campo('Data', inp('data', s.data, 'type="date" required'), true)}${campo('Início', inp('inicio', s.inicio, 'type="time" required'))}${campo('Fim', inp('fim', s.fim, 'type="time" required'))}</div>
-      <div class="cols">${campo('Modalidade', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], s.modalidade)}</select>`)}${campo('Serviço', `<select name="servicoId">${optsServicos(s.servicoId)}</select>`)}
+      <div class="cols">${campo('Modalidade', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], s.modalidade)}</select>`)}${campoServico('Serviço', s.servicoId)}
       ${cliente(s.clienteId)?.plano.tipo === 'sessao' ? campo('Valor (R$)', inp('valor', s.valor, 'type="text" inputmode="decimal"')) : ''}</div>
       ${s.serieId ? '<p class="tiny">Alterar aqui muda só esta sessão. Para mudar o horário fixo, use "Editar horários e recorrência" na ficha.</p>' : ''}
     </form>`,

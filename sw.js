@@ -1,6 +1,6 @@
 // Cache do app para abrir sem internet. Os dados não passam por aqui:
 // ficam no cofre criptografado (localStorage) do próprio navegador.
-const CACHE = 'consultorio-v3';
+const CACHE = 'consultorio-v4';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'crypto.js', 'manifest.json',
   'js/marca.js', 'js/core.js', 'js/ui.js', 'js/painel.js', 'js/clientes.js', 'js/sessao.js', 'js/agenda.js',
   'js/financeiro.js', 'js/documentos.js', 'js/relatorios.js', 'js/backup.js', 'js/config.js', 'js/importar.js', 'js/main.js',

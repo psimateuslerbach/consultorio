@@ -123,7 +123,7 @@ function finRS(mk, p) {
 ACT.copiarRS = el => {
   const pg = pagamento(el.dataset.id), c = cliente(pg.clienteId), pag = pagadorDe(c);
   const datas = pg.sessaoIds.map(id => sessao(id)).filter(Boolean).map(s => dataBR(s.data)).join(', ');
-  const txt = `Pagador: ${pag.nome} — CPF ${pag.cpf || '(sem CPF)'}\nBeneficiário: ${c.nome} — CPF ${c.cpf || '(sem CPF)'}\nValor: ${moedaBR(pg.valor)}\nData do pagamento: ${dataBR(pg.data)}\nServiço: psicoterapia, sessões em ${datas}`;
+  const txt = `Pagador: ${pag.nome} — CPF ${pag.cpf || '(sem CPF)'}\nBeneficiário: ${c.nome} — CPF ${c.cpf || '(sem CPF)'}\nValor: ${moedaBR(pg.valor)}\nData do pagamento: ${dataBR(pg.data)}\nServiço: ${servicosTxt(pg.sessaoIds.map(sessao).filter(Boolean))}, sessões em ${datas}`;
   navigator.clipboard?.writeText(txt).then(() => toast('Dados copiados.'), () => { prompt('Copie os dados:', txt); });
 };
 ACT.marcarRS = el => { const pg = pagamento(el.dataset.id); pg.rs = pg.rs === 'emitido' ? 'pendente' : 'emitido'; salvar(pg.rs === 'emitido' ? 'Receita Saúde marcado como emitido' : 'Receita Saúde desmarcado', pg.clienteId); };

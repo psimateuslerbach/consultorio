@@ -150,7 +150,7 @@ function abrirAgendar({ data, inicio, clienteId = '' }) {
           <div data-dias><p class="tiny" style="margin:10px 0 2px">Mais dias na semana (mesmo horário):</p><div class="chips">${[1, 2, 3, 4, 5, 6].map(w => `<label class="chip"><input type="checkbox" name="dias[]" value="${w}" style="display:none">${DIAS_C[w]}</label>`).join('')}</div></div>
         </div>
         <div class="hint-box" data-resumo style="margin-top:10px" hidden></div>
-        <div class="cols">${campo('Como os eventos acontecerão?', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], cliente(clienteId)?.modalidade || 'presencial')}</select>`)}${campo('Serviço oferecido', `<select name="servicoId">${optsServicos(cliente(clienteId)?.servicoId || servicoPadrao()?.id)}</select>`, true)}</div>
+        <div class="cols">${campo('Como os eventos acontecerão?', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], cliente(clienteId)?.modalidade || 'presencial')}</select>`)}${campoServico('Serviço oferecido', cliente(clienteId)?.servicoId, true)}</div>
         <p class="tiny" data-cobranca></p>
       </div>
     </form>`,
@@ -161,6 +161,7 @@ function abrirAgendar({ data, inicio, clienteId = '' }) {
 
 function montarAgendar(sh) {
   const f = sh.querySelector('#f-ag');
+  const ajustarFim = () => { const sv = servico(f.elements.servicoId.value); if (sv && f.elements.inicio.value && f.elements.tipo.value === 'individual') f.elements.fim.value = somaMin(f.elements.inicio.value, sv.duracao || D.config.agenda.duracao); };
   const atualizar = () => {
     const tipo = f.elements.tipo.value;
     sh.querySelectorAll('[data-tipo]').forEach(b => b.classList.toggle('on', b.dataset.tipo === tipo));
@@ -185,10 +186,11 @@ function montarAgendar(sh) {
   sh.querySelectorAll('[data-tipo]').forEach(b => b.addEventListener('click', () => { f.elements.tipo.value = b.dataset.tipo; [...f.elements.tipo].forEach(r => { r.checked = r.value === b.dataset.tipo; }); atualizar(); }));
   f.elements.clienteId.addEventListener('change', () => {
     const c = cliente(f.elements.clienteId.value);
-    if (c) { f.elements.modalidade.value = c.modalidade; if (c.servicoId) f.elements.servicoId.value = c.servicoId; }
+    if (c) { f.elements.modalidade.value = c.modalidade; if (c.servicoId && servico(c.servicoId)) { const sl = f.elements.servicoId; if (![...sl.options].some(o => o.value === c.servicoId)) sl.insertBefore(new Option(servico(c.servicoId).nome, c.servicoId), sl.lastElementChild); sl.value = sl.dataset.antes = c.servicoId; ajustarFim(); } }
     atualizar();
   });
-  f.elements.inicio.addEventListener('change', () => { const sv = servico(f.elements.servicoId.value); f.elements.fim.value = somaMin(f.elements.inicio.value, sv?.duracao || D.config.agenda.duracao); atualizar(); });
+  f.elements.inicio.addEventListener('change', () => { ajustarFim(); atualizar(); });
+  f.elements.servicoId.addEventListener('change', ajustarFim);
   f.addEventListener('change', atualizar);
   f.addEventListener('input', atualizar);
   atualizar();

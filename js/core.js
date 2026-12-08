@@ -125,7 +125,7 @@ function anamnesePadrao() {
 function modelosPadrao() {
   return [
     { id: 'm-recibo', tipo: 'recibo', titulo: 'Recibo', padrao: true,
-      corpo: 'Recebi de {{PAGADOR}}, CPF {{CPF_PAGADOR}}, a quantia de {{VALOR_TOTAL}} ({{VALOR_EXTENSO}}), referente às sessões de psicoterapia de {{NOME_CLIENTE}} dos dias {{LISTA_SESSOES}}.\n\nPagamento recebido em {{DATA_PAGAMENTO}}.' },
+      corpo: 'Recebi de {{PAGADOR}}, CPF {{CPF_PAGADOR}}, a quantia de {{VALOR_TOTAL}} ({{VALOR_EXTENSO}}), referente às sessões de {{SERVICO}} de {{NOME_CLIENTE}} dos dias {{LISTA_SESSOES}}.\n\nPagamento recebido em {{DATA_PAGAMENTO}}.' },
     { id: 'm-comparecimento', tipo: 'declaracao', titulo: 'Declaração de comparecimento', padrao: true,
       corpo: 'Declaro, para os devidos fins, que {{NOME_CLIENTE}}, CPF {{CPF_CLIENTE}}, esteve em atendimento psicológico comigo no dia {{DATA_SESSAO}}, das {{HORA_INICIO}} às {{HORA_FIM}}, na modalidade {{MODALIDADE}}.' },
     { id: 'm-acompanhamento', tipo: 'declaracao', titulo: 'Declaração de acompanhamento', padrao: true,
@@ -133,6 +133,10 @@ function modelosPadrao() {
     { id: 'm-branco', tipo: 'outros', titulo: 'Documento em branco', padrao: true, corpo: '' },
   ];
 }
+
+const SERVICOS_SUGERIDOS = ['Psicanálise', 'Psicoterapia individual', 'Psicoterapia de casal', 'Psicoterapia familiar', 'Psicoterapia de grupo', 'Atendimento de crianças', 'Atendimento de adolescentes', 'Orientação parental', 'Orientação profissional', 'Avaliação psicológica', 'Entrevista inicial', 'Supervisão clínica'];
+// `recibo`: como o serviço aparece em "sessões de ..." nos recibos
+const servicoNovo = nome => ({ id: uid(), nome, recibo: nome.toLowerCase(), valor: 0, duracao: D.config.agenda.duracao || 50, padrao: false, campos: [...(servicoPadrao()?.campos || ['antes', 'anotacoes', 'evolucao'])] });
 
 const TIPOS_DOC = { termo: 'Termo de consentimento', recibo: 'Recibo', irpf: 'Recibo anual (IRPF)', declaracao: 'Declaração', contrato: 'Contrato', anamnese: 'Anamnese', prontuario: 'Prontuário', relatorio: 'Relatório psicológico', laudo: 'Laudo', parecer: 'Parecer', outros: 'Outros' };
 
@@ -142,7 +146,7 @@ function dadosPadrao() {
     perfil: { nome: '', titulo: MARCA.titulo || '', cpf: '', crp: '', telefone: '', email: '', cidade: MARCA.cidade || '', uf: MARCA.uf || '', endereco: '', logo: '', corDoc: 'petroleo' },
     config: {
       agenda: { intervalo: 50, inicio: '08:00', fim: '20:00', duracao: 50, ocultarFds: true },
-      servicos: [{ id: 'psicanalise', nome: MARCA.servico || 'Psicoterapia', valor: 0, duracao: 50, padrao: true, campos: ['antes', 'anotacoes', 'sonhos', 'evolucao'] }],
+      servicos: [{ id: 'psicanalise', nome: MARCA.servico || 'Psicoterapia', recibo: 'psicoterapia', valor: 0, duracao: 50, padrao: true, campos: ['antes', 'anotacoes', 'sonhos', 'evolucao'] }],
       formas: [
         { id: 'pix', nome: 'Pix', dias: 0 }, { id: 'transferencia', nome: 'Transferência', dias: 0 },
         { id: 'dinheiro', nome: 'Dinheiro', dias: 0 }, { id: 'debito', nome: 'Cartão de débito', dias: 1 },
@@ -172,6 +176,9 @@ function migrar(d) {
   const p = dadosPadrao();
   for (const k in p) if (!(k in d)) d[k] = p[k];
   for (const k in p.perfil) if (!(k in d.perfil)) d.perfil[k] = p.perfil[k];
+  // Serviços ganharam o nome que sai no recibo. O que já existia continua saindo como "psicoterapia"
+  d.config?.servicos?.forEach(s => { if (!s.recibo) s.recibo = s.id === 'psicanalise' ? 'psicoterapia' : s.nome.toLowerCase(); });
+  d.config?.modelos?.forEach(m => { if (m.id === 'm-recibo') m.corpo = m.corpo.replace(/referente (às|a) sessões de psicoterapia de \{\{NOME_CLIENTE\}\} (dos dias|realizadas em)/, 'referente às sessões de {{SERVICO}} de {{NOME_CLIENTE}} dos dias'); });
   for (const k in p.config) if (!(k in d.config)) d.config[k] = p.config[k];
   for (const k in p.config.agenda) if (!(k in d.config.agenda)) d.config.agenda[k] = p.config.agenda[k];
   return d;
@@ -237,6 +244,9 @@ const cliente = id => D.clientes.find(c => c.id === id);
 const sessao = id => D.sessoes.find(s => s.id === id);
 const servico = id => D.config.servicos.find(s => s.id === id);
 const servicoPadrao = () => (D ? D.config.servicos.find(s => s.padrao) || D.config.servicos[0] : null);
+const juntarE = arr => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' e ' + arr[arr.length - 1]);
+// "psicoterapia", "avaliação psicológica e supervisão clínica"... conforme as sessões
+const servicosTxt = sessoes => juntarE([...new Set(sessoes.map(s => servico(s.servicoId)?.recibo).filter(Boolean))]) || 'psicoterapia';
 const forma = id => D.config.formas.find(f => f.id === id);
 const categoria = id => D.config.categorias.find(c => c.id === id);
 const pagamento = id => D.pagamentos.find(p => p.id === id);

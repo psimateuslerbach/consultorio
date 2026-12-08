@@ -23,35 +23,54 @@ function cfgAgenda() {
 SUBMIT.salvarCfgAgenda = (f, d) => { Object.assign(D.config.agenda, { intervalo: +d.intervalo || 50, inicio: d.inicio, fim: d.fim, duracao: +d.duracao || 50, ocultarFds: d.ocultarFds }); salvar('Configuração da agenda'); toast('Salvo.'); };
 
 function cfgServicos() {
-  return `<div class="toolbar"><button class="btn btn-primary" data-act="editarServico">+ Adicionar serviço</button></div>
+  const ativos = D.config.servicos.filter(s => !s.arquivado), arq = D.config.servicos.filter(s => s.arquivado);
+  const faltam = SERVICOS_SUGERIDOS.filter(n => !D.config.servicos.some(s => normTxt(s.nome) === normTxt(n)));
+  return `<form data-submit="servicoRapido" class="card" style="margin-bottom:14px">${campo('Adicionar um serviço', `<span style="display:flex;gap:8px"><input type="text" name="nome" maxlength="60" placeholder="Escreva o nome do serviço" autocomplete="off" required><button class="btn btn-primary">Adicionar</button></span>`)}
+    ${faltam.length ? `<p class="tiny" style="margin:12px 0 6px">Ou toque numa sugestão:</p><div class="chips">${faltam.map(n => `<button type="button" class="chip" data-act="servicoSugerido" data-n="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}</form>
   <div class="card"><div class="table-wrap"><table><thead><tr><th>Serviço</th><th>Padrão?</th><th class="num">Valor base</th><th class="num">Duração</th><th></th></tr></thead><tbody>
-  ${D.config.servicos.map(s => `<tr><td>${esc(s.nome)}</td><td>${s.padrao ? badge('Sim', 'ok') : '—'}</td><td class="num">${s.valor ? moedaBR(s.valor) : '—'}</td><td class="num">${s.duracao} min</td><td><button class="btn btn-sm" data-act="editarServico" data-id="${s.id}">Editar</button></td></tr>`).join('')}
-  </tbody></table></div></div><p class="tiny">O valor base preenche o plano de clientes novos. O valor que vale é o do plano de cada cliente.</p>`;
+  ${ativos.map(s => `<tr><td class="wrap">${esc(s.nome)}</td><td>${s.padrao ? badge('Sim', 'ok') : '—'}</td><td class="num">${s.valor ? moedaBR(s.valor) : '—'}</td><td class="num">${s.duracao} min</td><td><button class="btn btn-sm" data-act="editarServico" data-id="${s.id}">Editar</button></td></tr>`).join('')}
+  </tbody></table></div></div>
+  ${arq.length ? `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Arquivados</h2></div><p class="tiny" style="margin-top:0">Não aparecem para escolher, mas continuam nas sessões antigas.</p>${arq.map(s => `<div class="row"><div class="main"><div class="t">${esc(s.nome)}</div></div><button class="btn btn-sm" data-act="reativarServico" data-id="${s.id}">Reativar</button></div>`).join('')}</div>` : ''}
+  <p class="tiny">O valor base preenche o plano de clientes novos. O valor cobrado é sempre o do plano de cada cliente; para cobrar diferente numa sessão, edite a sessão.</p>`;
 }
+function adicionarServico(nome) {
+  nome = nome.trim().replace(/\s+/g, ' '); if (!nome) return;
+  const ja = D.config.servicos.find(s => normTxt(s.nome) === normTxt(nome));
+  if (ja && !ja.arquivado) { toast(`"${ja.nome}" já está na lista.`); return; }
+  if (ja) ja.arquivado = false; else D.config.servicos.push(servicoNovo(nome));
+  salvar(`Serviço adicionado: ${nome}`); toast(`"${nome}" adicionado.`);
+}
+SUBMIT.servicoRapido = (f, d) => adicionarServico(d.nome);
+ACT.servicoSugerido = el => adicionarServico(el.dataset.n);
+ACT.reativarServico = el => { const s = servico(el.dataset.id); s.arquivado = false; salvar(`Serviço reativado: ${s.nome}`); };
 ACT.editarServico = el => {
-  const s = D.config.servicos.find(x => x.id === el.dataset.id);
+  const s = servico(el.dataset.id);
   abrirFolha(() => ({
-    title: s ? 'Editar serviço' : 'Novo serviço',
-    body: `<form data-submit="salvarServico" data-id="${s?.id || ''}" id="f-sv">${campo('Nome', inp('nome', s?.nome || '', 'type="text" required'), true)}
-      <div class="cols">${campo('Valor base (R$)', inp('valor', s?.valor || '', 'type="text" inputmode="decimal"'))}${campo('Duração (min)', inp('duracao', s?.duracao || D.config.agenda.duracao, 'type="number" min="10"'))}</div>
-      ${chk('padrao', s?.padrao, 'Serviço padrão')}</form>`,
-    foot: `${s && D.config.servicos.length > 1 ? `<button class="btn btn-danger" data-act="apagarServico" data-id="${s.id}">Excluir</button><span class="grow"></span>` : ''}<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-sv">Salvar</button>`,
+    title: 'Editar serviço',
+    body: `<form data-submit="salvarServico" data-id="${s.id}" id="f-sv">${campo('Nome', inp('nome', s.nome, 'type="text" maxlength="60" required'), true)}
+      ${campo('Como sai no recibo, depois de "sessões de"', inp('recibo', s.recibo, 'type="text" maxlength="80" placeholder="psicoterapia"'))}
+      <div class="cols">${campo('Valor base (R$)', inp('valor', s.valor || '', 'type="text" inputmode="decimal"'))}${campo('Duração (min)', inp('duracao', s.duracao || D.config.agenda.duracao, 'type="number" min="10"'))}</div>
+      ${s.padrao ? '<p class="tiny">Este é o serviço padrão. Para trocar, marque outro como padrão.</p>' : chk('padrao', false, 'Usar como serviço padrão')}</form>`,
+    foot: `${D.config.servicos.filter(x => !x.arquivado).length > 1 ? `<button class="btn btn-danger" data-act="apagarServico" data-id="${s.id}">Excluir</button><span class="grow"></span>` : ''}<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-sv">Salvar</button>`,
   }));
 };
 SUBMIT.salvarServico = (f, d) => {
-  let s = D.config.servicos.find(x => x.id === f.dataset.id);
-  if (!s) { s = { id: uid(), campos: ['antes', 'anotacoes', 'evolucao'] }; D.config.servicos.push(s); }
-  Object.assign(s, { nome: d.nome.trim(), valor: num(d.valor), duracao: +d.duracao || 50 });
+  const s = servico(f.dataset.id), nome = d.nome.trim();
+  if (!nome) { toast('Escreva o nome do serviço.'); return; }
+  if (D.config.servicos.some(x => x !== s && normTxt(x.nome) === normTxt(nome))) { toast('Já existe um serviço com esse nome.'); return; }
+  // Recibo não personalizado acompanha a mudança de nome
+  const recibo = d.recibo.trim(), acompanha = !recibo || (recibo === s.recibo && s.recibo === s.nome.toLowerCase());
+  Object.assign(s, { nome, recibo: acompanha ? nome.toLowerCase() : recibo, valor: num(d.valor), duracao: +d.duracao || 50 });
   if (d.padrao) D.config.servicos.forEach(x => { x.padrao = x === s; });
-  if (!D.config.servicos.some(x => x.padrao)) D.config.servicos[0].padrao = true;
   fecharFolha(); salvar('Serviço salvo');
 };
+// Em uso, só arquiva: trocar o serviço das sessões antigas mudaria o histórico
 ACT.apagarServico = el => {
-  if (D.sessoes.some(s => s.servicoId === el.dataset.id) && !confirma('Há sessões com este serviço. Elas passam a usar o serviço padrão. Excluir?')) return;
-  D.config.servicos = D.config.servicos.filter(x => x.id !== el.dataset.id);
-  if (!D.config.servicos.some(x => x.padrao)) D.config.servicos[0].padrao = true;
-  const pad0 = servicoPadrao().id; D.sessoes.forEach(s => { if (!servico(s.servicoId)) s.servicoId = pad0; }); D.clientes.forEach(c => { if (!servico(c.servicoId)) c.servicoId = pad0; });
-  fecharFolha(); salvar('Serviço excluído');
+  const s = servico(el.dataset.id), emUso = [...D.sessoes, ...D.series, ...D.clientes].some(x => x.servicoId === s.id);
+  if (!confirma(emUso ? `"${s.nome}" está em uso. Ele sai da lista de escolha, mas continua nas sessões e clientes que já o têm. Arquivar?` : `Excluir "${s.nome}"?`)) return;
+  if (emUso) s.arquivado = true; else D.config.servicos = D.config.servicos.filter(x => x !== s);
+  if (s.padrao) { s.padrao = false; D.config.servicos.find(x => !x.arquivado && x !== s).padrao = true; }
+  fecharFolha(); salvar(emUso ? 'Serviço arquivado' : 'Serviço excluído');
 };
 
 function cfgFormulario(p) {
