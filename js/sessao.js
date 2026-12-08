@@ -80,11 +80,29 @@ ACT.go = (el, ev) => { if (PILHA.length) fecharTodas(); _goOriginal(el, ev); };
 
 ACT.excluirSessao = el => {
   const s = sessao(el.dataset.id); if (!s) return;
-  const aviso = s.pagamentoId ? '\nEla tem pagamento registrado (o pagamento continua, sem essa sessão).' : '';
-  if (!confirma(`Excluir a sessão de ${dataBR(s.data)} (${horarioTxt(s)})?${temAnotacao(s) ? '\nAs anotações desta sessão serão perdidas.' : ''}${aviso}`)) return;
-  if (s.pagamentoId) { const pg = pagamento(s.pagamentoId); if (pg) { pg.sessaoIds = pg.sessaoIds.filter(x => x !== s.id); pg.valor -= s.valor; } }
-  D.sessoes = D.sessoes.filter(x => x.id !== s.id);
-  fecharTodas(); salvar('Sessão excluída', s.clienteId);
+  const pg = s.pagamentoId ? pagamento(s.pagamentoId) : null;
+  const avisos = [];
+  if ((s.campos.evolucao || '').trim()) avisos.push('Ela tem ficha de evolução, que faz parte do prontuário. O CFP pede que o prontuário seja guardado por no mínimo 5 anos.');
+  else if (temAnotacao(s)) avisos.push('As anotações dela também serão apagadas.');
+  if (pg && s.valor > 0) avisos.push(`Ela está paga: ${moedaBR(s.valor)} sai do que você registrou como recebido em ${dataBR(pg.data)}. O recibo já gerado continua em Documentos.`);
+  if (!confirma(`Excluir a sessão de ${dataBR(s.data)} (${horarioTxt(s)})?${avisos.map(a => `\n\n${a}`).join('')}`)) return;
+  const pgAntes = pg && { ...pg, sessaoIds: [...pg.sessaoIds] };
+  if (pg) {
+    pg.sessaoIds = pg.sessaoIds.filter(x => x !== s.id); pg.valor -= s.valor;
+    if (!pg.sessaoIds.length && !pg.lancIds.length) D.pagamentos = D.pagamentos.filter(p => p !== pg);
+  }
+  D.sessoes = D.sessoes.filter(x => x !== s);
+  fecharTodas(); salvar(`Sessão de ${dataBR(s.data)} excluída`, s.clienteId);
+  const dados = D; // se o app for bloqueado nesse meio-tempo, não desfaz em outros dados
+  toastAcao('Sessão excluída.', 'Desfazer', () => {
+    if (D !== dados || sessao(s.id) || !cliente(s.clienteId)) return;
+    D.sessoes.push(s);
+    if (pgAntes) {
+      const atual = pagamento(pgAntes.id);
+      if (atual) { atual.sessaoIds.push(s.id); atual.valor += s.valor; } else D.pagamentos.push(pgAntes);
+    }
+    salvar(`Exclusão desfeita: sessão de ${dataBR(s.data)}`, s.clienteId); toast('Sessão recuperada.');
+  });
 };
 
 // ------------------------------------------------------------

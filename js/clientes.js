@@ -360,7 +360,7 @@ function abaSessoes(c, p) {
     </div>
     <div class="card"><div class="card-h"><h2>Sessões futuras</h2><span class="tiny">${futuras.length}</span></div>${futuras.length ? futuras.slice(0, 12).map(s => linhaSessao(s, { mostrarData: true, mostrarNome: false })).join('') : vazio('Nenhuma sessão futura.')}</div>
     <div class="card" style="margin-top:14px"><div class="card-h"><h2>Sessões antigas</h2><span class="tiny">${antigas.length}</span></div>
-      ${antigas.length ? antigas.map(s => linhaSessao(s, { mostrarData: true, mostrarNome: false }) + ((s.campos.evolucao || '').trim() ? `<div class="tiny" style="padding:0 0 8px 58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>Ficha de evolução:</b> ${sens(s.campos.evolucao.slice(0, 140))}</div>` : '')).join('') : vazio('Ainda não há sessões passadas.')}</div>`;
+      ${antigas.length ? antigas.map(s => linhaSessao(s, { mostrarData: true, mostrarNome: false, excluir: true }) + ((s.campos.evolucao || '').trim() ? `<div class="tiny" style="padding:0 0 8px 58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>Ficha de evolução:</b> ${sens(s.campos.evolucao.slice(0, 140))}</div>` : '')).join('') : vazio('Ainda não há sessões passadas.')}</div>`;
 }
 ACT.subSessoes = el => go('cliente', { id: el.dataset.id, aba: 'sessoes', sub: el.dataset.k });
 SUBMIT.salvarAcomp = (f, d) => { const c = cliente(f.dataset.id); Object.assign(c.acomp, d); delete c.importado; salvar('Acompanhamento clínico atualizado', c.id); toast('Salvo.'); };

@@ -5,7 +5,7 @@
 const selectSituacao = s => `<select class="pill-select" data-change="sit" data-id="${s.id}" aria-label="Situação">${Object.entries(SIT).map(([k, v]) => opt(k, v.l, s.situacao)).join('')}</select>`;
 
 // Linha de sessão usada no painel, na agenda (lista do dia) e na ficha
-function linhaSessao(s, { mostrarData = false, mostrarNome = true } = {}) {
+function linhaSessao(s, { mostrarData = false, mostrarNome = true, excluir = false } = {}) {
   const c = cliente(s.clienteId);
   const pg = s.pagamentoId;
   const valor = cobravel(s) ? `<span class="val">${moeda(s.valor)}</span>` : '';
@@ -22,6 +22,7 @@ function linhaSessao(s, { mostrarData = false, mostrarNome = true } = {}) {
       ${selectSituacao(s)}
       <button class="btn btn-sm" ${rotaAttr('sessao', { id: s.id })} title="Anotação da sessão">✎</button>
       ${aguardando(s) && s.data >= hoje() ? botaoWhats(s) : ''}
+      ${excluir ? `<button class="btn btn-sm btn-danger" data-act="excluirSessao" data-id="${s.id}" aria-label="Excluir a sessão de ${dataBR(s.data)}">Excluir</button>` : ''}
     </div>
   </div>`;
 }

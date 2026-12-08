@@ -119,6 +119,14 @@ function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); toastTimer = setTimeout(() => t.remove(), 2600);
 }
+// Aviso com um botão, para desfazer o que acabou de acontecer
+function toastAcao(msg, rotulo, fn) {
+  toast(msg); clearTimeout(toastTimer);
+  const t = $('.toast'), b = document.createElement('button');
+  b.type = 'button'; b.className = 'toast-btn'; b.textContent = rotulo;
+  b.addEventListener('click', () => { t.remove(); fn(); });
+  t.appendChild(b); toastTimer = setTimeout(() => t.remove(), 12000);
+}
 const confirma = msg => window.confirm(msg);
 
 // ------------------------------------------------------------
