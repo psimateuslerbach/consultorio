@@ -62,9 +62,9 @@ function viewImportar() {
   const imp = D.importacoes || {};
   return `<div class="card"><div class="card-h"><h2>Importar dos apps antigos</h2></div>
     <p class="small muted" style="margin-top:0">Traga pacientes e histórico do <b>Documentos</b> e do <b>Finanças</b>. Faça nesta ordem: Documentos primeiro (tem nomes completos e CPF), depois Finanças (que usa só o primeiro nome).</p>
-    <div class="row"><div class="main"><div class="t">1. Documentos</div><div class="s">No documentos-app, toque em "Baixar cofre". Aqui, escolha o arquivo e digite a senha do Documentos.${imp.documentos ? ` ${badge('importado em ' + dataBR(imp.documentos.slice(0, 10)), 'ok')}` : ''}</div></div>
+    <div class="row"><div class="main"><div class="t">1. Documentos</div><div class="s">No app Documentos, toque em "Baixar cofre". Aqui, escolha o arquivo e digite a senha do Documentos.${imp.documentos ? ` ${badge('importado em ' + dataBR(imp.documentos.slice(0, 10)), 'ok')}` : ''}</div></div>
       <div class="acts">${imp.documentos ? `<button class="btn btn-sm btn-danger" data-act="desfazerImport" data-k="documentos">Desfazer</button>` : ''}<button class="btn btn-sm btn-primary" data-act="importarDocumentos">Escolher arquivo</button></div></div>
-    <div class="row"><div class="main"><div class="t">2. Finanças</div><div class="s">No financas-app, toque em "Exportar". Aqui, escolha o arquivo.${imp.financas ? ` ${badge('importado em ' + dataBR(imp.financas.slice(0, 10)), 'ok')}` : ''}</div></div>
+    <div class="row"><div class="main"><div class="t">2. Finanças</div><div class="s">No Finanças, toque em ⇄ (no alto) e em "Baixar dados". Aqui, escolha o arquivo.${imp.financas ? ` ${badge('importado em ' + dataBR(imp.financas.slice(0, 10)), 'ok')}` : ''}</div></div>
       <div class="acts">${imp.financas ? `<button class="btn btn-sm btn-danger" data-act="desfazerImport" data-k="financas">Desfazer</button>` : ''}<button class="btn btn-sm btn-primary" data-act="importarFinancas">Escolher arquivo</button></div></div>
     <p class="tiny">Os dados ficam em cada aparelho. Exporte de onde você usa cada app (no iPhone, mande o arquivo para o Mac por AirDrop). Os apps antigos não são alterados.</p></div>`;
 }
@@ -166,7 +166,7 @@ ACT.importarFinancas = async () => {
   const f = await escolherArquivo('.json,application/json'); if (!f) return;
   let obj;
   try { obj = JSON.parse(await f.text()); if (!Array.isArray(obj.atendimentos)) throw 0; }
-  catch { toast('Esse não parece um arquivo do "Exportar" do Finanças.'); return; }
+  catch { toast('Esse não parece um arquivo do "Baixar dados" do Finanças.'); return; }
   IMPORT_TMP = { obj };
   const ats = obj.atendimentos.filter(a => (a.nome || '').trim()).map(a => ({ ...a, id: a.id || normTxt(a.nome) }));
   IMPORT_TMP.ats = ats;
