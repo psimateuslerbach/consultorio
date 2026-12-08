@@ -265,13 +265,23 @@ ACT.editarLanc = el => {
   const l = D.lancamentos.find(x => x.id === el.dataset.id);
   if (l.pagamentoId) ACT.editarPagamento({ dataset: { id: l.pagamentoId } }); else abrirFolha(() => folhaLanc(l));
 };
+// Lançamento repetido: o "(3/12)" no fim do nome é de cada um; nome, tipo e categoria são da série
+function partesNome(l) {
+  const t = l?.descricao || '', m = l?.serieId ? /\s*\((\d+)\/(\d+)\)$/.exec(t) : null;
+  return m ? { nome: t.slice(0, m.index), num: m[0], i: m[1], n: m[2] } : { nome: t, num: '' };
+}
+const outrasDaSerie = l => (l?.serieId ? D.lancamentos.filter(x => x.serieId === l.serieId && x.id !== l.id) : []);
+const rotuloSerie = l => [partesNome(l).nome, l.prop || 'clinica', l.categoriaId].join('|');
 function folhaLanc(l, tipoNovo, propNova) {
   const tipo = l ? l.tipo : tipoNovo, receita = tipo === 'receita';
+  const pn = partesNome(l), outras = outrasDaSerie(l), iguais = outras.every(x => rotuloSerie(x) === rotuloSerie(l));
   return {
     title: `${l ? 'Editar' : 'Adicionar'} ${tipo}`,
     body: `<form data-submit="salvarLanc" data-id="${l ? l.id : ''}" data-tipo="${tipo}" id="f-lanc">
       <div class="cols">${campoLista('tipo', 'prop', receita ? 'Tipo de receita' : 'Tipo de despesa', l?.prop || propNova || 'clinica')}${campoLista(receita ? 'catReceita' : 'catDespesa', 'categoriaId', 'Categoria', l?.categoriaId, true)}</div>
-      ${campo('Descrição', inp('descricao', l?.descricao || '', 'type="text"'))}
+      ${campo('Descrição', inp('descricao', pn.nome, 'type="text"'))}
+      ${outras.length ? `${chk('todas', iguais, `Usar este nome, tipo e categoria ${outras.length === 1 ? 'também na outra repetição' : `também nas outras ${outras.length} repetições`}`)}
+      <p class="tiny">${pn.num ? `Esta é a ${pn.i} de ${pn.n}; o número continua no fim do nome. ` : ''}${iguais ? '' : 'Hoje há repetições com nome, tipo ou categoria diferentes desta. '}Valor, vencimento e pagamento mudam só nesta.</p>` : ''}
       ${tipo === 'receita' ? campo('Cliente (opcional)', `<select name="clienteId">${opt('', '—', l?.clienteId || '')}${optsClientes(l?.clienteId || '', () => true)}</select>`) : ''}
       <div class="cols">${campo('Valor (R$)', inp('valor', valorCampo(l?.valor), 'type="text" inputmode="decimal" required'), true)}${campo('Data de vencimento', inp('venc', l?.venc || hoje(), 'type="date" required'), true)}</div>
       ${chk('pago', !!l?.pagoEm, receita ? 'Já recebi' : 'Já paguei')}
@@ -280,7 +290,10 @@ function folhaLanc(l, tipoNovo, propNova) {
       ${campo('Observações', `<textarea name="obs" maxlength="400" rows="2" style="min-height:60px">${esc(l?.obs || '')}</textarea>`)}
     </form>`,
     foot: `${l ? `<button class="btn btn-danger" data-act="apagarLanc" data-id="${l.id}">Excluir</button><span class="grow"></span>` : ''}<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-lanc">Salvar</button>`,
-    mount: sh => { const f = sh.querySelector('#f-lanc'); f.elements.pago.addEventListener('change', () => { const on = f.elements.pago.checked; sh.querySelector('[data-pagoem]').hidden = !on; if (on && !f.elements.pagoEm.value) f.elements.pagoEm.value = f.elements.venc.value && f.elements.venc.value <= hoje() ? f.elements.venc.value : hoje(); }); if (f.elements.repetir) f.elements.repetir.addEventListener('change', () => { sh.querySelector('[data-rep]').hidden = !f.elements.repetir.checked; }); },
+    mount: sh => { const f = sh.querySelector('#f-lanc'); f.elements.pago.addEventListener('change', () => { const on = f.elements.pago.checked; sh.querySelector('[data-pagoem]').hidden = !on; if (on && !f.elements.pagoEm.value) f.elements.pagoEm.value = f.elements.venc.value && f.elements.venc.value <= hoje() ? f.elements.venc.value : hoje(); }); if (f.elements.repetir) f.elements.repetir.addEventListener('change', () => { sh.querySelector('[data-rep]').hidden = !f.elements.repetir.checked; });
+      // Mexeu no nome, tipo ou categoria: vale para todas, a não ser que a pessoa desmarque
+      const todas = f.elements.todas; let escolheu = false;
+      if (todas) { todas.addEventListener('change', () => { escolheu = true; }); ['descricao', 'prop', 'categoriaId'].forEach(n => ['input', 'change'].forEach(t => f.elements[n].addEventListener(t, ev => { if (!escolheu && ev.target.value !== '__novo') todas.checked = true; }))); } },
   };
 }
 SUBMIT.salvarLanc = (f, d) => {
@@ -289,9 +302,14 @@ SUBMIT.salvarLanc = (f, d) => {
   const pagoEm = d.pago ? d.pagoEm || (d.venc <= hoje() ? d.venc : hoje()) : null;
   if (f.dataset.id) {
     const l = D.lancamentos.find(x => x.id === f.dataset.id);
-    Object.assign(l, { prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao, valor, venc: d.venc, obs: d.obs, clienteId: 'clienteId' in d && !l.auto ? d.clienteId || null : l.clienteId || null });
+    const num0 = partesNome(l).num, nome = partesNome({ serieId: l.serieId, descricao: d.descricao }).nome.trim();
+    const mudam = d.todas ? outrasDaSerie(l).filter(x => rotuloSerie(x) !== [nome, d.prop, d.categoriaId].join('|')) : [];
+    mudam.forEach(x => Object.assign(x, { prop: d.prop, categoriaId: d.categoriaId, descricao: nome + partesNome(x).num }));
+    Object.assign(l, { prop: d.prop, categoriaId: d.categoriaId, descricao: nome + num0, valor, venc: d.venc, obs: d.obs, clienteId: 'clienteId' in d && !l.auto ? d.clienteId || null : l.clienteId || null });
     l.pagoEm = pagoEm; if (l.auto) l.manual = true;
-    fecharFolha(); salvar('Lançamento editado'); return;
+    fecharFolha(); salvar(`Lançamento editado${mudam.length ? ` (nome, tipo e categoria também em ${mudam.length} ${mudam.length === 1 ? 'repetição' : 'repetições'})` : ''}`);
+    if (mudam.length) toast(mudam.length === 1 ? 'Salvo. A outra repetição também mudou.' : `Salvo. Mais ${mudam.length} repetições mudaram junto.`);
+    return;
   }
   const n = d.repetir ? Math.min(120, Math.max(2, +d.vezes || 2)) : 1;
   const serieId = n > 1 ? uid() : null;

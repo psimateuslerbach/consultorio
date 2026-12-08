@@ -67,7 +67,7 @@ ACT.fazerBackup = async el => {
     const motivo = e.name === 'TypeError' && COM_SERVIDOR ? 'o servidor do app não está aberto' : e.name === 'NotFoundError' ? 'a pasta escolhida não existe mais' : e.message;
     abrirFolha(() => ({
       title: 'O backup não foi salvo na pasta',
-      body: `<p>Motivo: ${esc(motivo)}.</p><p class="small">${COM_SERVIDOR ? 'Feche a janela do Terminal, abra de novo por "Abrir Consultório" e tente outra vez.' : 'Escolha outra pasta em Minha clínica › Exportar e importar.'} Para não ficar sem cópia agora, baixe o arquivo.</p>`,
+      body: `<p>Motivo: ${esc(motivo)}.</p><p class="small">${COM_SERVIDOR ? 'Dê dois cliques em "Abrir Consultório" (pasta App psicoterapia, na Mesa) e tente outra vez.' : 'Escolha outra pasta em Minha clínica › Exportar e importar.'} Para não ficar sem cópia agora, baixe o arquivo.</p>`,
       foot: '<button class="btn" data-act="fecharFolha">Fechar</button><button class="btn btn-primary" data-act="exportarBackup">⬇ Baixar agora</button>',
     }));
   } finally { el.disabled = false; }

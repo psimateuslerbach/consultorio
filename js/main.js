@@ -161,7 +161,8 @@ ACT.carregarExemplo = () => {
   const mensAnt = D.lancamentos.find(l => l.clienteId === bruno.id && l.venc < mesDe(hoje()));
   if (mensAnt) registrarPagamento({ clienteId: bruno.id, lancIds: [mensAnt.id], data: mensAnt.venc, formaId: 'transferencia', recibo: 'nenhum' });
   const mk = mesDe(hoje());
-  for (let i = -1; i < 3; i++) { const venc = addMesKey(mk, i) + '-05'; D.lancamentos.push({ id: uid(), demo: true, tipo: 'despesa', prop: 'clinica', categoriaId: 'c-aluguel', descricao: 'Aluguel da sala (fictício)', valor: 900, venc, pagoEm: venc < hoje() ? venc : null }); }
+  const serieAluguel = uid();
+  for (let i = -1; i < 3; i++) { const venc = addMesKey(mk, i) + '-05'; D.lancamentos.push({ id: uid(), demo: true, serieId: serieAluguel, tipo: 'despesa', prop: 'clinica', categoriaId: 'c-aluguel', descricao: 'Aluguel da sala (fictício)', valor: 900, venc, pagoEm: venc < hoje() ? venc : null }); }
   D.lancamentos.push({ id: uid(), demo: true, tipo: 'despesa', prop: 'clinica', categoriaId: 'c-supervisao', descricao: 'Supervisão (fictício)', valor: 300, venc: addDias(hoje(), -3), pagoEm: addDias(hoje(), -3) });
   D.lancamentos.push({ id: uid(), demo: true, tipo: 'despesa', prop: 'particular', categoriaId: 'c-analise', descricao: 'Análise pessoal (fictício)', valor: 400, venc: addDias(hoje(), 6), pagoEm: null });
   D.tarefas.unshift({ id: uid(), demo: true, texto: 'Revisar as fichas de evolução da semana (exemplo)', feito: false });
