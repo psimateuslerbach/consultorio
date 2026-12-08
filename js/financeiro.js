@@ -141,7 +141,8 @@ function folhaPagar(cid, pre) {
   const c = cliente(cid);
   const abertos = abertosDoCliente(cid);
   const futuros = D.sessoes.filter(s => s.clienteId === cid && !s.pagamentoId && aguardando(s) && s.data > hoje() && cobravel(s)).map(s => s.id);
-  const marcado = it => (pre.length ? pre.includes(it.id) : it.venc <= hoje());
+  // Já vem marcado o que venceu e as sessões que já aconteceram, mesmo que vençam só no fim do mês
+  const marcado = it => (pre.length ? pre.includes(it.id) : it.venc <= hoje() || (it.k === 'sessao' && it.data <= hoje()));
   return {
     title: 'Efetuar pagamento',
     body: abertos.length ? `<form data-submit="salvarPagamento" data-c="${cid}" id="f-pg">

@@ -88,7 +88,7 @@ function abaPrincipal(c) {
   ss.forEach(s => { if (realizada(s)) cont.presente++; else if (s.situacao === 'ausente') cont.ausente++; else if (cancelada(s)) cont.cancel++; else if (semPontuacao(s)) cont.sem++; });
   const abertos = abertosDoCliente(c.id).filter(it => it.venc <= hoje());
   const plano = { sessao: 'Por sessão', mensal: 'Por mês (mensalista)', isento: 'Isento' }[c.plano.tipo];
-  const venc = { dia: 'no dia da sessão', antes: 'um dia antes da sessão', depois: 'um dia depois da sessão' }[c.plano.vencimento];
+  const venc = (VENCIMENTOS.find(v => v[0] === c.plano.vencimento) || VENCIMENTOS[0])[1].toLowerCase();
   return `<div class="grid c2">
     <div class="card"><div class="card-h"><h2>Dados principais</h2><button class="btn btn-sm" data-act="abaFicha" data-id="${c.id}" data-k="cadastro">Editar</button></div>
       <dl class="kv"><dt>Nome</dt><dd class="sens">${esc(c.nome)}</dd>${c.nomeSocial ? `<dt>Nome social</dt><dd class="sens">${esc(c.nomeSocial)}</dd>` : ''}
@@ -105,7 +105,7 @@ function abaPrincipal(c) {
       <div class="counters"><div><b>${cont.presente}</b><span>Presentes</span></div><div><b>${cont.ausente}</b><span>Ausentes</span></div><div><b>${cont.cancel}</b><span>Canceladas</span></div><div><b>${cont.sem}</b><span>Sem presença</span></div></div>
     </div>
     <div class="card"><div class="card-h"><h2>Plano financeiro</h2></div>
-      <dl class="kv"><dt>Plano</dt><dd>${plano}</dd>${c.plano.tipo !== 'isento' ? `<dt>Valor</dt><dd>${moeda(c.plano.valor)}${c.plano.tipo === 'mensal' ? ' / mês' : ' / sessão'}</dd><dt>Vencimento</dt><dd>${c.plano.tipo === 'mensal' ? `dia ${c.plano.diaVenc}` : venc}</dd>` : ''}
+      <dl class="kv"><dt>Plano</dt><dd>${plano}</dd>${c.plano.tipo !== 'isento' ? `<dt>Valor</dt><dd>${moeda(c.plano.valor)}${c.plano.tipo === 'mensal' ? ' / mês' : ' / sessão'}</dd><dt>Vencimento</dt><dd>${c.plano.tipo === 'mensal' ? c.plano.diaVenc === 'fim' ? 'último dia do mês' : `dia ${c.plano.diaVenc}` : venc}</dd>` : ''}
       <dt>Em aberto (vencido)</dt><dd>${abertos.length ? `<b style="color:var(--danger)">${moeda(somar(abertos, x => x.valor))}</b>` : 'nada'}</dd></dl>
     </div>
   </div>
@@ -142,8 +142,8 @@ function formCadastro(c, novo) {
     <div class="cols">
       ${campo('Plano financeiro', `<select name="plano.tipo" data-change="tipoPlano">${opts([['sessao', 'Por sessão'], ['mensal', 'Por mês (mensalista)'], ['isento', 'Isento']], pl.tipo)}</select>`, true)}
       <label class="f" data-plano="valor"${pl.tipo === 'isento' ? ' hidden' : ''}><span>${pl.tipo === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão'} (R$)</span>${inp('plano.valor', pl.valor || '', 'type="text" inputmode="decimal" placeholder="0,00"')}</label>
-      <label class="f" data-plano="venc"${pl.tipo !== 'sessao' ? ' hidden' : ''}><span>Vencimento</span><select name="plano.vencimento">${opts([['dia', 'No dia da sessão'], ['antes', 'Um dia antes da sessão'], ['depois', 'Um dia depois da sessão']], pl.vencimento)}</select></label>
-      <label class="f" data-plano="dia"${pl.tipo !== 'mensal' ? ' hidden' : ''}><span>Dia do vencimento</span>${inp('plano.diaVenc', pl.diaVenc, 'type="number" min="1" max="28"')}</label>
+      <label class="f" data-plano="venc"${pl.tipo !== 'sessao' ? ' hidden' : ''}><span>Vencimento</span><select name="plano.vencimento" data-change="tipoPlano">${opts(VENCIMENTOS, pl.vencimento)}</select></label>
+      <label class="f" data-plano="dia"${pl.tipo !== 'mensal' ? ' hidden' : ''}><span>Dia do vencimento</span><select name="plano.diaVenc">${opts([['fim', 'Último dia do mês'], ...Array.from({ length: 28 }, (_, i) => [i + 1, `Dia ${i + 1}`])], pl.diaVenc)}</select></label>
       <label class="f" data-plano="forma"${pl.tipo === 'isento' ? ' hidden' : ''}><span>Forma de pagamento preferencial</span><select name="plano.forma">${optsFormas(pl.forma)}</select></label>
     </div>
     <p class="tiny" data-plano="explica">${explicaPlano(pl.tipo, pl.vencimento)}</p>
@@ -190,10 +190,11 @@ function formCadastro(c, novo) {
 function explicaPlano(tipo, venc) {
   if (tipo === 'isento') return 'Sessões deste cliente não geram cobrança.';
   if (tipo === 'mensal') return 'Uma mensalidade é lançada por mês; as sessões não são cobradas uma a uma.';
+  if (venc === 'fimMes') return 'Cada sessão vira um valor a receber, e todas as do mês vencem juntas no último dia dele.';
   return `Cada sessão vira um valor a receber, com vencimento ${{ dia: 'no dia da sessão', antes: 'um dia antes', depois: 'um dia depois' }[venc] || 'no dia da sessão'}.`;
 }
 CHANGE.tipoPlano = el => {
-  const f = el.form, t = el.value;
+  const f = el.form, t = f.elements['plano.tipo'].value;
   f.querySelector('[data-plano="valor"]').hidden = t === 'isento';
   f.querySelector('[data-plano="valor"] span').textContent = (t === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão') + ' (R$)';
   f.querySelector('[data-plano="venc"]').hidden = t !== 'sessao';
@@ -211,7 +212,7 @@ SUBMIT.salvarCliente = (f, d) => {
   Object.assign(c, { nome: d.nome.trim(), nomeSocial: d.nomeSocial.trim(), celular: d.celular, email: d.email, cpf: d.cpf, rg: d.rg, nascimento: d.nascimento, genero: d.genero, obs: d.obs, status: d.status, inicio: d.inicio, servicoId: d.servicoId, modalidade: d.modalidade, grupo: d.grupo });
   const desde = c.plano.tipo === 'mensal' && !novo ? c.plano.desde : (novo && d.inicio ? mesDe(d.inicio) : mesDe(hoje()));
   delete c.importado; // editado à mão: não some mais ao desfazer uma importação
-  c.plano = { desde, tipo: d['plano.tipo'], valor: num(d['plano.valor']), vencimento: d['plano.vencimento'], diaVenc: Math.min(28, Math.max(1, parseInt(d['plano.diaVenc'], 10) || 10)), forma: d['plano.forma'] };
+  c.plano = { desde, tipo: d['plano.tipo'], valor: num(d['plano.valor']), vencimento: d['plano.vencimento'], diaVenc: d['plano.diaVenc'] === 'fim' ? 'fim' : Math.min(28, Math.max(1, parseInt(d['plano.diaVenc'], 10) || 10)), forma: d['plano.forma'] };
   for (const k of ['cep', 'cidade', 'uf', 'logradouro', 'numero', 'bairro', 'complemento']) c.endereco[k] = d['endereco.' + k];
   for (const k of ['naturalidade', 'escolaridade', 'profissao', 'contatoNome', 'contatoParentesco', 'contatoTelefone', 'origem', 'encaminhadoPor', 'cor']) c.adicionais[k] = d['ad.' + k];
   c.adicionais.tags = d['ad.tags'].split(',').map(t => t.trim()).filter(Boolean);
@@ -229,6 +230,8 @@ SUBMIT.salvarCliente = (f, d) => {
     D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada && sr.servicoId === servicoAntes).forEach(sr => { sr.servicoId = c.servicoId; });
     D.sessoes.filter(x => x.clienteId === c.id && x.data >= hoje() && aguardando(x) && !x.pagamentoId && x.servicoId === servicoAntes).forEach(x => { x.servicoId = c.servicoId; });
   }
+  // Mensalidade em aberto, deste mês em diante, acompanha o novo dia de vencimento
+  if (c.plano.tipo === 'mensal') D.lancamentos.filter(l => l.auto && l.clienteId === c.id && !l.pagoEm && mesDe(l.venc) >= mesDe(hoje())).forEach(l => { l.venc = vencMensalidade(c.plano, mesDe(l.venc)); });
   // Sessões futuras ainda não pagas acompanham o novo valor do plano
   if (!novo) D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId).forEach(s => { s.valor = c.plano.tipo === 'sessao' ? c.plano.valor : 0; });
   salvar(novo ? 'Cliente cadastrado' : 'Cadastro atualizado', c.id);

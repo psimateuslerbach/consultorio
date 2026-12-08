@@ -15,7 +15,6 @@ function escolherArquivo(accept) {
     inp.click();
   });
 }
-const ultimoDia = mk => { const [y, m] = mk.split('-').map(Number); return isoOf(new Date(y, m, 0)); };
 
 // Sugere o cliente equivalente: nome igual; ou, se o nome antigo é só o
 // primeiro nome (como no Finanças), o único cliente com esse primeiro nome.

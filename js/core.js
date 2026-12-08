@@ -21,6 +21,7 @@ const addMeses = (iso, n) => {
   d.setDate(Math.min(dia, ult)); return isoOf(d);
 };
 const mesDe = iso => iso.slice(0, 7);
+const ultimoDia = mk => { const [y, m] = mk.split('-').map(Number); return isoOf(new Date(y, m, 0)); };
 const addMesKey = (mk, n) => addMeses(mk + '-01', n).slice(0, 7);
 const diaSemana = iso => parseISO(iso).getDay();
 const inicioSemana = iso => addDias(iso, -((diaSemana(iso) + 6) % 7)); // segunda-feira
@@ -281,9 +282,13 @@ function cobravel(s) {
   if (s.situacao === 'ausente' || s.situacao === 'cancelou_cliente') return !!s.cobrar;
   return true;
 }
+const VENCIMENTOS = [['dia', 'No dia da sessão'], ['antes', 'Um dia antes da sessão'], ['depois', 'Um dia depois da sessão'], ['fimMes', 'No fim do mês']];
+// Mensalista: dia 1 a 28 ou 'fim' (último dia, seja 28, 29, 30 ou 31)
+const vencMensalidade = (plano, mk) => (plano.diaVenc === 'fim' ? ultimoDia(mk) : `${mk}-${pad(Math.min(28, Math.max(1, +plano.diaVenc || 10)))}`);
 function vencimento(s) {
   const c = cliente(s.clienteId);
   const v = c ? c.plano.vencimento : 'dia';
+  if (v === 'fimMes') return ultimoDia(mesDe(s.data));
   return v === 'antes' ? addDias(s.data, -1) : v === 'depois' ? addDias(s.data, 1) : s.data;
 }
 const sessaoPaga = s => !!s.pagamentoId;
@@ -351,8 +356,7 @@ function gerarMensalidades() {
       if (D.lancamentos.some(l => l.clienteId === c.id && l.importado === 'financas' && mesDe(l.venc) === mk)) continue;
       const chave = `mens:${c.id}:${mk}`;
       if (D.lancamentos.some(l => l.chave === chave)) continue;
-      const dia = Math.min(28, Math.max(1, +c.plano.diaVenc || 10));
-      D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: 'clinica', categoriaId: 'c-mensal', descricao: `Mensalidade ${nomeMes(mk)}`, valor: c.plano.valor, venc: `${mk}-${pad(dia)}`, pagoEm: null, clienteId: c.id, auto: true });
+      D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: 'clinica', categoriaId: 'c-mensal', descricao: `Mensalidade ${nomeMes(mk)}`, valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), pagoEm: null, clienteId: c.id, auto: true });
     }
   }
 }
