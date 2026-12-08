@@ -13,8 +13,7 @@ const textoBackup = () => (COM_SERVIDOR ? 'Um toque salva na pasta <b>App psicot
 // Criptografa o que está aberto agora (não depende do que já foi gravado no navegador)
 async function montarBackup() {
   concluirAutosave();
-  const { iv, ciphertext } = await encryptJSON(KEY, D);
-  return JSON.stringify({ app: 'consultorio', v: 1, salt: readVaultRecord().salt, iv, ciphertext });
+  return JSON.stringify({ app: 'consultorio', ...await cifrarCofre(KEY, D) });
 }
 // Só redesenha onde a data do último backup aparece: nas outras telas pode
 // haver formulário preenchido e ainda não salvo
@@ -24,7 +23,7 @@ function backupFeito(acao) {
 }
 const nomeBackup = () => { const t = new Date(); return `consultorio-${hoje()}_${pad(t.getHours())}h${pad(t.getMinutes())}m${pad(t.getSeconds())}.json`; };
 
-// O navegador guarda a pasta escolhida no IndexedDB (não cabe em localStorage)
+// O navegador guarda a pasta escolhida no IndexedDB
 function bancoPasta(modo, fn) {
   return new Promise((ok, erro) => {
     const ab = indexedDB.open('consultorio-pasta', 1);

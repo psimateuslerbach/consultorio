@@ -214,24 +214,25 @@ ACT.exportarPagamentos = () => {
 function cliSeguranca() {
   return `<div class="grid c2">
     <form data-submit="trocarSenha" class="card"><div class="card-h"><h2>Trocar senha</h2></div>
-      ${campo('Nova senha', '<input type="password" name="s1" minlength="6" required autocomplete="new-password">')}${campo('Repita', '<input type="password" name="s2" minlength="6" required autocomplete="new-password">')}
+      ${campo('Nova senha', '<input type="password" name="s1" minlength="12" required autocomplete="new-password">')}${campo('Repita', '<input type="password" name="s2" minlength="12" required autocomplete="new-password">')}
       <p class="tiny">Não existe recuperação de senha. Se esquecer, só um backup com a senha antiga salva os dados.</p>
       <div class="sheet-foot"><button class="btn btn-primary">Trocar</button></div></form>
     <form data-submit="salvarAutoLock" class="card"><div class="card-h"><h2>Bloqueio automático</h2></div>
       ${campo('Bloquear após quantos minutos sem uso', inp('autoLock', D.config.autoLock, 'type="number" min="1" max="240"'))}
       <div class="sheet-foot"><button class="btn btn-primary">Salvar</button></div></form>
-    <div class="card"><div class="card-h"><h2>Apagar tudo</h2></div><p class="small muted">Remove o cofre deste aparelho. Baixe um backup antes.</p><button class="btn btn-danger" data-act="apagarTudo">Apagar todos os dados</button></div>
+    <div class="card"><div class="card-h"><h2>Apagar tudo</h2></div><p class="small muted">Remove o cofre deste aparelho. Baixe um backup antes. Os arquivos de backup não são apagados.</p><button class="btn btn-danger" data-act="apagarTudo">Apagar todos os dados</button></div>
   </div>`;
 }
 SUBMIT.trocarSenha = async (f, d) => {
-  if (d.s1.length < 6 || d.s1 !== d.s2) { toast('As senhas precisam ter 6+ caracteres e ser iguais.'); return; }
-  KEY = await criarCofre(d.s1, D); registrar('Senha trocada'); persistir(); f.reset(); toast('Senha trocada.');
+  if (d.s1.length < 12 || d.s1 !== d.s2) { toast('As senhas precisam ter 12 caracteres ou mais e ser iguais.'); return; }
+  concluirAutosave(); await salvando;
+  KEY = await criarCofre(d.s1, D); registrar('Senha trocada'); persistir(); f.reset(); toast('Senha trocada. Faça um backup novo: os antigos abrem com a senha antiga.');
 };
 SUBMIT.salvarAutoLock = (f, d) => { D.config.autoLock = Math.max(1, +d.autoLock || 15); salvar('Bloqueio automático alterado'); toast('Salvo.'); };
-ACT.apagarTudo = () => {
+ACT.apagarTudo = async () => {
   if (!confirma('Apagar TODOS os dados deste aparelho? Isso não pode ser desfeito.')) return;
   if (prompt('Para confirmar, digite APAGAR') !== 'APAGAR') return;
-  resetarCofre(); location.reload();
+  D = null; KEY = null; await salvando; await resetarCofre(); location.reload();
 };
 
 function cliLogs(p) {

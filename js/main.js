@@ -12,6 +12,8 @@ function initLock() {
   $('#lock-dica').hidden = existe || !NO_IPHONE || INSTALADO;
   $('#lock-dica').textContent = 'Antes de criar a senha: toque em Compartilhar e depois em "Adicionar à Tela de Início", e abra o Consultório por lá. O que for criado aqui no Safari não aparece no app instalado e pode ser apagado pelo sistema.';
   $('#lock-msg').textContent = existe ? 'Digite sua senha para abrir.' : 'Primeiro acesso: crie uma senha. Ela criptografa todos os dados deste aparelho e não tem recuperação.';
+  $('#lock-voltar').hidden = !REG?.restaurado;
+  if (AVISO_COFRE) { $('#lock-dica').hidden = false; $('#lock-dica').textContent = AVISO_COFRE; }
   $('#lock-pass2').hidden = existe;
   $('#lock-pass2').required = !existe;
   $('#lock-btn').textContent = existe ? 'Entrar' : 'Criar cofre';
@@ -20,28 +22,59 @@ function initLock() {
   setTimeout(() => $('#lock-pass').focus(), 50);
 }
 
+// Uma aba por vez: duas abertas gravariam uma por cima da outra. Quem entra
+// pede a vez, e a outra salva e se bloqueia antes.
+const CANAL = 'BroadcastChannel' in window ? new BroadcastChannel('consultorio-abas') : null;
+CANAL?.addEventListener('message', async ({ data }) => {
+  if (data !== 'pede' || !D) return;
+  CANAL.postMessage('aguarde');
+  const saiu = await salvarETrancar('O Consultório foi aberto em outra aba. Esta foi salva e bloqueada.');
+  CANAL.postMessage(saiu ? 'pronto' : 'recusa');
+});
+function pedirVez() {
+  if (!CANAL) return Promise.resolve(false);
+  return new Promise((ok, erro) => {
+    let outra = false, t = setTimeout(fim, 300);
+    function fim() { clearTimeout(t); CANAL.removeEventListener('message', ouvir); ok(outra); }
+    function ouvir({ data }) {
+      if (data === 'aguarde') { outra = true; clearTimeout(t); t = setTimeout(fim, 6000); }
+      if (data === 'pronto') fim();
+      if (data === 'recusa') { clearTimeout(t); CANAL.removeEventListener('message', ouvir); erro(new Error('Há outra aba aberta com alterações que não foram salvas. Resolva por lá primeiro.')); }
+    }
+    CANAL.addEventListener('message', ouvir); CANAL.postMessage('pede');
+  });
+}
+
 $('#lock-form').addEventListener('submit', async ev => {
   ev.preventDefault();
   const s1 = $('#lock-pass').value, s2 = $('#lock-pass2').value;
   const btn = $('#lock-btn'); btn.disabled = true;
   try {
-    if (vaultExists()) {
-      const { key, dados } = await desbloquearCofre(s1);
-      KEY = key; D = migrar(dados);
+    const haviaCofre = vaultExists();
+    if (haviaCofre) {
+      let aberto = await desbloquearCofre(s1);
+      if (await pedirVez()) { await carregarCofre(); aberto = await desbloquearCofre(s1); }
+      KEY = aberto.key; D = migrar(aberto.dados);
       registrar('Entrou no sistema');
     } else {
-      if (s1.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+      if (s1.length < 12) throw new Error('Use pelo menos 12 caracteres. Uma frase com 4 palavras sem relação entre si é fácil de lembrar e forte.');
       if (s1 !== s2) throw new Error('As senhas não são iguais.');
-      D = dadosPadrao();
-      KEY = await criarCofre(s1, D);
+      await pedirVez(); await carregarCofre();
+      if (vaultExists()) { initLock(); throw new Error('Já existe um cofre neste navegador. Entre com a senha dele.'); }
+      const novo = dadosPadrao();
+      KEY = await criarCofre(s1, novo); D = novo;
       registrar('Cofre criado');
     }
     abrirApp();
   } catch (e) {
-    $('#lock-err').textContent = e.message && !/decrypt|operation/i.test(e.message) ? e.message : 'Senha incorreta.';
+    $('#lock-err').textContent = e.name === 'OperationError' || !e.message ? 'Senha incorreta.' : e.message;
   } finally { btn.disabled = false; }
 });
 $('#lock-restore').addEventListener('click', () => escolherBackup(false));
+$('#lock-voltar').addEventListener('click', async () => {
+  try { await voltarRegistro(); initLock(); $('#lock-msg').textContent = 'Voltei aos dados de antes da restauração. Entre com a senha deles.'; }
+  catch (e) { $('#lock-err').textContent = `Não consegui voltar: ${e.message}.`; }
+});
 
 function abrirApp() {
   $('#lock').hidden = true; $('#app').hidden = false;
@@ -50,15 +83,23 @@ function abrirApp() {
   navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não descartar o cofre
   go('painel');
 }
-function trancar() {
+function trancar(aviso) {
   D = null; KEY = null;
   PILHA.length = 0; desenharFolha(); fecharDoc();
   $('#main').innerHTML = ''; $('#busca').value = '';
   $('#app').hidden = true; $('#lock').hidden = false;
   initLock();
+  if (aviso) $('#lock-msg').textContent = aviso;
 }
-function salvarETrancar() { concluirAutosave(); return salvando.then(trancar); }
-ACT.trancar = salvarETrancar;
+// Não bloqueia se a última gravação falhou: os dados só existem na memória
+async function salvarETrancar(aviso) {
+  concluirAutosave(); await salvando;
+  if (falhaAoSalvar) { if (!PILHA.length) avisarFalha(); return false; }
+  trancar(aviso); return true;
+}
+ACT.trancar = () => salvarETrancar();
+// No celular o app pode ser encerrado em segundo plano: grava antes de sair
+document.addEventListener('visibilitychange', () => { if (document.hidden && D) concluirAutosave(); });
 
 // Bloqueio automático por inatividade
 let ultimaAtividade = Date.now();
@@ -76,11 +117,12 @@ function escolherBackup(dentroDoApp) {
       const rec = JSON.parse(await f.text());
       if (!rec.salt || !rec.iv || !rec.ciphertext) throw new Error();
       if (vaultExists() && !confirma('Restaurar este backup substitui TODOS os dados atuais deste aparelho. Continuar?')) return;
-      writeVaultRecord({ salt: rec.salt, iv: rec.iv, ciphertext: rec.ciphertext, v: 1 });
-      if (dentroDoApp) trancar(); else initLock();
-      $('#lock-err').textContent = '';
+      if (dentroDoApp && !await salvarETrancar()) return;
+      await pedirVez(); await carregarCofre();
+      await restaurarRegistro(rec);
+      initLock();
       $('#lock-msg').textContent = 'Backup restaurado. Entre com a senha do backup.';
-    } catch { toast('Arquivo de backup inválido.'); }
+    } catch (e) { toast(e instanceof SyntaxError || !e.message ? 'Arquivo de backup inválido.' : e.message); }
   };
   inp.click();
 }
@@ -139,4 +181,9 @@ ACT.removerExemplo = () => {
 
 // ------------------------------------------------------------
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-initLock();
+carregarCofre().then(initLock, e => {
+  $('.lock-logo').src = MARCA.logoApp;
+  $('#lock-form').hidden = $('#lock-restore').hidden = true;
+  $('#lock-msg').textContent = 'Não consegui abrir o armazenamento deste navegador. Seus dados não foram alterados. Feche todas as abas do Consultório e abra de novo. Se estiver numa janela anônima, use uma normal.';
+  $('#lock-err').textContent = e?.message || '';
+});

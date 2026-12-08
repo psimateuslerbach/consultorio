@@ -201,10 +201,22 @@ let D = null;      // dados abertos
 let KEY = null;    // chave AES derivada da senha (só em memória)
 let salvando = Promise.resolve();
 
+let naFila = null;          // gravação que ainda não começou: pedidos seguidos viram um só
+let falhaAoSalvar = false;
 function persistir() {
   const snap = D, key = KEY;
-  if (!snap || !key) return;
-  salvando = salvando.then(() => salvarCofre(key, snap)).then(ok => { if (!ok) toast('Não consegui salvar. Verifique o espaço do navegador.'); }).catch(() => toast('Erro ao salvar.'));
+  if (!snap || !key || (naFila && naFila.snap === snap && naFila.key === key)) return;
+  const pedido = naFila = { snap, key };
+  salvando = salvando.then(() => { if (naFila === pedido) naFila = null; return salvarCofre(key, snap); })
+    .then(() => { falhaAoSalvar = false; }, e => { const primeira = !falhaAoSalvar; falhaAoSalvar = true; if (primeira) avisarFalha(e); });
+}
+// Os dados continuam abertos na memória: dá para salvar uma cópia antes de fechar
+function avisarFalha(e) {
+  abrirFolha(() => ({
+    title: 'As últimas alterações não foram salvas',
+    body: `<p>O navegador recusou a gravação${e?.name === 'QuotaExceededError' ? ' por falta de espaço no aparelho' : ''}.</p><p class="small"><b>Não feche nem recarregue esta página.</b> Baixe um backup agora: ele inclui tudo o que está aberto. Depois libere espaço no aparelho e tente de novo.</p>`,
+    foot: '<button class="btn" data-act="tentarSalvar">Tentar de novo</button><button class="btn btn-primary" data-act="exportarBackup">⬇ Baixar backup</button>',
+  }));
 }
 function registrar(acao, clienteId) {
   D.log.unshift({ t: new Date().toISOString(), a: acao, c: clienteId || null });

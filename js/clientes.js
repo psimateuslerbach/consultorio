@@ -366,12 +366,16 @@ ACT.recorrencias = el => {
     };
   });
 };
-ACT.encerrarSerie = el => {
-  const sr = D.series.find(x => x.id === el.dataset.id);
-  const data = prompt('Encerrar a partir de qual data? (AAAA-MM-DD)', hoje());
-  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return;
-  const n = encerrarSerie(sr.id, data);
-  salvar('Recorrência encerrada', sr.clienteId); toast(`Recorrência encerrada. ${n} sessões futuras removidas.`); desenharFolha();
+ACT.encerrarSerie = el => abrirFolha(() => ({
+  title: 'Encerrar horário fixo',
+  body: `<form data-submit="confirmarEncerrar" data-id="${el.dataset.id}" id="f-enc">${campo('A partir de qual data?', inp('data', hoje(), 'type="date" required'), true)}<p class="tiny">Saem da agenda as sessões dessa data em diante que ainda não aconteceram, não foram pagas e não têm anotação.</p></form>`,
+  foot: '<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-enc">Encerrar</button>',
+}));
+SUBMIT.confirmarEncerrar = (f, d) => {
+  const sr = D.series.find(x => x.id === f.dataset.id), n = encerrarSerie(sr.id, d.data);
+  fecharFolha();
+  salvar('Recorrência encerrada', sr.clienteId); desenharFolha();
+  toast(`Horário encerrado. ${n} ${n === 1 ? 'sessão futura removida' : 'sessões futuras removidas'}.`);
 };
 ACT.opcoesSessoes = el => {
   const c = cliente(el.dataset.c);

@@ -1,17 +1,15 @@
-// Cofre criptografado (mesmo esquema do documentos-app, chave própria): a senha nunca é salva — ela deriva (via PBKDF2) uma
-// chave AES-GCM que criptografa o blob de dados inteiro no localStorage.
+// Cofre criptografado: a senha nunca é salva. Ela deriva (via PBKDF2) uma
+// chave AES-GCM que criptografa todos os dados de uma vez.
 // Sem a senha certa, o AES-GCM falha na autenticação e a descriptografia
 // dá erro (não existe "quase certo" — ou abre, ou não abre).
 // Não existe recuperação de senha: perder a senha é perder os dados.
 
-const VAULT_STORAGE_KEY = 'consultorio-vault-v1';
-const DOCUMENTOS_VAULT_KEY = 'documentos-app-vault-v1';
 const PBKDF2_ITERATIONS = 250000;
 
 function bufToBase64(buf) {
   const bytes = new Uint8Array(buf);
   let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.byteLength; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 
@@ -49,61 +47,97 @@ async function decryptJSON(key, ivB64, ciphertextB64) {
   return JSON.parse(new TextDecoder().decode(plainBuf));
 }
 
-function readVaultRecord(storageKey = VAULT_STORAGE_KEY) {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
-}
+// ---------- Onde o cofre mora ----------
+// IndexedDB: cabe muito mais que o localStorage (uns 5 MB), que era usado antes.
+// O registro atual fica também em memória (REG) para as consultas rápidas.
+const LEGADO = 'consultorio-vault-v1', MIGRADO = 'consultorio-migrado';
+let REG = null;
+let AVISO_COFRE = '';
+const SAL = new WeakMap(); // chave -> salt com que ela foi derivada: os dois gravam sempre juntos
 
-function writeVaultRecord(record) {
-  try {
-    localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(record));
-    return true;
-  } catch (e) {
-    return false;
-  }
+const registroValido = r => !!(r && r.salt && r.iv && r.ciphertext);
+function bancoCofre(modo, fn) {
+  return new Promise((ok, erro) => {
+    const ab = indexedDB.open('consultorio-cofre', 1);
+    ab.onupgradeneeded = () => ab.result.createObjectStore('r');
+    ab.onerror = () => erro(ab.error);
+    ab.onsuccess = () => {
+      const db = ab.result;
+      try {
+        const tx = db.transaction('r', modo, { durability: 'strict' }), rq = fn(tx.objectStore('r'));
+        tx.oncomplete = () => { db.close(); ok(rq && rq.result); };
+        tx.onabort = tx.onerror = () => { db.close(); erro(tx.error || new Error('gravação interrompida')); };
+      } catch (e) { db.close(); erro(e); }
+    };
+  });
 }
+function registroLegado() { try { const r = JSON.parse(localStorage.getItem(LEGADO)); return registroValido(r) ? r : null; } catch (e) { return null; } }
 
-function vaultExists() {
-  const rec = readVaultRecord();
-  return !!(rec && rec.salt && rec.iv && rec.ciphertext);
+// Lê o cofre. Na primeira vez, traz o que estava no armazenamento antigo (a
+// cópia antiga fica lá, parada). Se o navegador falhar, lança erro: nunca
+// finge que o cofre não existe.
+async function carregarCofre() {
+  AVISO_COFRE = '';
+  let rec = await bancoCofre('readonly', s => s.get('atual'));
+  const antigo = rec ? null : registroLegado();
+  if (antigo) {
+    const quando = localStorage.getItem(MIGRADO);
+    if (quando) AVISO_COFRE = `Os dados mais recentes não estão mais neste navegador. Há só uma cópia de ${quando}. Se você tem um backup mais novo, restaure-o antes de entrar.`;
+    else {
+      await bancoCofre('readwrite', s => s.put(antigo, 'atual'));
+      const lido = await bancoCofre('readonly', s => s.get('atual'));
+      if (!lido || lido.ciphertext !== antigo.ciphertext) throw new Error('a cópia para o novo armazenamento falhou');
+      localStorage.setItem(MIGRADO, new Date().toLocaleDateString('pt-BR'));
+    }
+    rec = antigo;
+  }
+  REG = registroValido(rec) ? rec : null;
+  return REG;
+}
+async function gravarRegistro(rec) {
+  await bancoCofre('readwrite', s => s.put(rec, 'atual'));
+  REG = rec;
+}
+const vaultExists = () => !!REG;
+
+// Restaurar guarda o cofre que estava aqui, para poder voltar atrás
+async function restaurarRegistro(rec) {
+  const antes = REG;
+  const novo = { salt: rec.salt, iv: rec.iv, ciphertext: rec.ciphertext, v: 1, restaurado: !!antes };
+  await bancoCofre('readwrite', s => { if (antes) s.put(antes, 'anterior'); return s.put(novo, 'atual'); });
+  REG = novo;
+}
+async function voltarRegistro() {
+  const antes = await bancoCofre('readonly', s => s.get('anterior'));
+  if (!registroValido(antes)) throw new Error('não há cofre anterior');
+  await gravarRegistro(antes);
 }
 
 async function criarCofre(password, dadosIniciais) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await deriveKey(password, salt);
-  const { iv, ciphertext } = await encryptJSON(key, dadosIniciais);
-  const ok = writeVaultRecord({ salt: bufToBase64(salt), iv, ciphertext, v: 1 });
-  if (!ok) throw new Error('STORAGE_WRITE_FAILED');
+  SAL.set(key, bufToBase64(salt));
+  await salvarCofre(key, dadosIniciais);
   return key;
 }
 
 // Lança erro se a senha estiver errada (falha de autenticação do AES-GCM).
-async function desbloquearCofre(password, storageKey = VAULT_STORAGE_KEY) {
-  const rec = readVaultRecord(storageKey);
-  if (!rec) throw new Error('Nenhum cofre encontrado.');
-  const salt = base64ToBuf(rec.salt);
-  const key = await deriveKey(password, salt);
-  const dados = await decryptJSON(key, rec.iv, rec.ciphertext);
+async function desbloquearCofre(password) {
+  if (!REG) throw new Error('Nenhum cofre encontrado.');
+  const { salt, iv, ciphertext } = REG;
+  const key = await deriveKey(password, base64ToBuf(salt));
+  const dados = await decryptJSON(key, iv, ciphertext);
+  SAL.set(key, salt);
   return { key, dados };
 }
 
-async function salvarCofre(key, dados) {
-  const { iv, ciphertext } = await encryptJSON(key, dados);
-  const rec = readVaultRecord() || {};
-  return writeVaultRecord({ ...rec, iv, ciphertext, v: 1 });
-}
+const cifrarCofre = async (key, dados) => ({ salt: SAL.get(key), ...await encryptJSON(key, dados), v: 1 });
+async function salvarCofre(key, dados) { await gravarRegistro(await cifrarCofre(key, dados)); }
 
-function resetarCofre() {
-  try {
-    localStorage.removeItem(VAULT_STORAGE_KEY);
-    return true;
-  } catch (e) {
-    return false;
-  }
+async function resetarCofre() {
+  await bancoCofre('readwrite', s => s.clear());
+  localStorage.removeItem(LEGADO); localStorage.removeItem(MIGRADO);
+  REG = null;
 }
 
 function cryptoDisponivel() {

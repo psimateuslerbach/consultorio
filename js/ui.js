@@ -103,6 +103,7 @@ function desenharFolha() {
 function fecharFolha() { PILHA.pop(); desenharFolha(); }
 function fecharTodas() { PILHA.length = 0; desenharFolha(); }
 ACT.fecharFolha = () => fecharFolha();
+ACT.tentarSalvar = async () => { fecharFolha(); falhaAoSalvar = false; persistir(); await salvando; if (!falhaAoSalvar) toast('Salvo.'); };
 $('#backdrop').addEventListener('mousedown', ev => { if (ev.target.id === 'backdrop') fecharFolha(); });
 document.addEventListener('keydown', ev => {
   if (ev.key !== 'Escape') return;
