@@ -84,7 +84,7 @@ function abrirApp() {
   go('painel');
 }
 function trancar(aviso) {
-  D = null; KEY = null;
+  D = null; KEY = null; GER = null;
   PILHA.length = 0; desenharFolha(); fecharDoc();
   $('#main').innerHTML = ''; $('#busca').value = '';
   $('#app').hidden = true; $('#lock').hidden = false;

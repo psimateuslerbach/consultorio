@@ -128,6 +128,7 @@ SUBMIT.aplicarDocumentos = (f, d) => {
       const r = (p.responsaveis || []).find(x => (x.nome || '').trim());
       if (r && !c.responsavel.ativo) c.responsavel = { ativo: true, nome: r.nome.trim(), cpf: r.cpf || '', parentesco: r.parentesco || '', celular: '', email: '', cobranca: true, lembretes: true };
       const outros = (p.responsaveis || []).filter(x => (x.nome || '').trim() && x !== r);
+      if (outros.length && !c.responsavel.outro?.nome) { const o = outros.shift(); c.responsavel.outro = { nome: o.nome.trim(), cpf: o.cpf || '', parentesco: o.parentesco || '' }; }
       if (outros.length) c.obs = juntarTexto(c.obs, 'Outros responsáveis: ' + outros.map(x => `${x.nome}${x.parentesco ? ` (${x.parentesco})` : ''}${x.cpf ? `, CPF ${x.cpf}` : ''}`).join('; '));
     }
     vincular(c, 'doc:' + p.id);

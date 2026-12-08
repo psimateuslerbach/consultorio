@@ -172,7 +172,7 @@ const CORES_DOC = [['petroleo', 'Petróleo'], ['azul', 'Azul'], ['preto', 'Preto
 function cliDados() {
   const p = D.perfil;
   return `<form data-submit="salvarPerfil" class="card"><p class="small muted" style="margin-top:0">Esses dados saem nos recibos, declarações e no prontuário.</p>
-    <div class="cols">${campo('Nome completo', inp('nome', p.nome, 'type="text"'))}${campo('Profissão (como sai na assinatura)', inp('titulo', p.titulo, 'type="text" list="lista-titulos" placeholder="Psicóloga, Psicólogo, Psicanalista…"'))}${campo('CRP', inp('crp', p.crp, 'type="text" placeholder="00/00000"'))}${campo('CPF', inp('cpf', p.cpf, 'type="text"'))}
+    <div class="cols">${campo('Nome completo', inp('nome', p.nome, 'type="text"'))}${campo('Profissão (como sai na assinatura)', inp('titulo', p.titulo, 'type="text" list="lista-titulos" placeholder="Psicóloga, Psicólogo, Psicanalista…"'))}${campo('Abordagem (sai no termo e no contrato)', inp('abordagem', p.abordagem, 'type="text" placeholder="psicanalítica, gestáltica…"'))}${campo('CRP', inp('crp', p.crp, 'type="text" placeholder="00/00000"'))}${campo('CPF', inp('cpf', p.cpf, 'type="text"'))}
     ${campo('Telefone', inp('telefone', p.telefone, 'type="tel"'))}${campo('E-mail', inp('email', p.email, 'type="email"'))}${campo('Cidade (local dos documentos)', inp('cidade', p.cidade, 'type="text"'))}${campo('UF', inp('uf', p.uf, 'type="text" maxlength="2"'))}</div>
     <datalist id="lista-titulos">${['Psicóloga', 'Psicólogo', 'Psicanalista', 'Psicoterapeuta'].map(t => `<option value="${t}">`).join('')}</datalist>
     ${campo('Endereço do consultório', inp('endereco', p.endereco, 'type="text"'))}

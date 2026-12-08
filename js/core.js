@@ -139,12 +139,12 @@ const SERVICOS_SUGERIDOS = ['Psicanálise', 'Psicoterapia individual', 'Psicoter
 // `recibo`: como o serviço aparece em "sessões de ..." nos recibos
 const servicoNovo = nome => ({ id: uid(), nome, recibo: nome.toLowerCase(), valor: 0, duracao: D.config.agenda.duracao || 50, padrao: false, campos: [...(servicoPadrao()?.campos || ['antes', 'anotacoes', 'evolucao'])] });
 
-const TIPOS_DOC = { termo: 'Termo de consentimento', recibo: 'Recibo', irpf: 'Recibo anual (IRPF)', declaracao: 'Declaração', contrato: 'Contrato', anamnese: 'Anamnese', prontuario: 'Prontuário', relatorio: 'Relatório psicológico', laudo: 'Laudo', parecer: 'Parecer', outros: 'Outros' };
+const TIPOS_DOC = { comprovante: 'Comprovante de atendimento', termo: 'Termo de consentimento', recibo: 'Recibo', irpf: 'Recibo anual (IRPF)', declaracao: 'Declaração', contrato: 'Contrato', anamnese: 'Anamnese', prontuario: 'Prontuário', relatorio: 'Relatório psicológico', laudo: 'Laudo', parecer: 'Parecer', outros: 'Outros' };
 
 function dadosPadrao() {
   return {
     v: 1,
-    perfil: { nome: '', titulo: MARCA.titulo || '', cpf: '', crp: '', telefone: '', email: '', cidade: MARCA.cidade || '', uf: MARCA.uf || '', endereco: '', logo: '', corDoc: 'petroleo' },
+    perfil: { nome: '', titulo: MARCA.titulo || '', abordagem: MARCA.abordagem || '', cpf: '', crp: '', telefone: '', email: '', cidade: MARCA.cidade || '', uf: MARCA.uf || '', endereco: '', logo: '', corDoc: 'petroleo' },
     config: {
       agenda: { intervalo: 50, inicio: '08:00', fim: '20:00', duracao: 50, ocultarFds: true },
       servicos: [{ id: 'psicanalise', nome: MARCA.servico || 'Psicoterapia', recibo: 'psicoterapia', valor: 0, duracao: 50, padrao: true, campos: ['antes', 'anotacoes', 'sonhos', 'evolucao'] }],
@@ -194,7 +194,7 @@ function clienteNovo(extra = {}) {
     plano: { tipo: 'sessao', valor: serv ? serv.valor : 0, vencimento: 'dia', diaVenc: 10, forma: 'pix' },
     endereco: { cep: '', cidade: '', uf: '', logradouro: '', numero: '', bairro: '', complemento: '' },
     adicionais: { naturalidade: '', escolaridade: '', profissao: '', contatoNome: '', contatoParentesco: '', contatoTelefone: '', origem: '', encaminhadoPor: '', tags: [], cor: CORES_CLIENTE[Math.floor(Math.random() * CORES_CLIENTE.length)] },
-    responsavel: { ativo: false, nome: '', cpf: '', celular: '', email: '', parentesco: '', cobranca: true, lembretes: true },
+    responsavel: { ativo: false, nome: '', cpf: '', celular: '', email: '', parentesco: '', cobranca: true, lembretes: true, outro: { nome: '', cpf: '', parentesco: '' } },
     campoFixo: '', acomp: { demanda: '', objetivos: '', diagnostico: '', encerramento: '' },
     ...extra,
   };

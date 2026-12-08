@@ -65,15 +65,15 @@ function gerarReciboPagamento(pg) {
 // ------------------------------------------------------------
 // Aba Documentos da ficha
 // ------------------------------------------------------------
+const tabelaDocs = (docs, comCliente) => (docs.length ? `<div class="table-wrap"><table><thead><tr>${comCliente ? '<th>Cliente</th>' : ''}<th>Tipo</th><th>Título</th><th>Data</th><th></th></tr></thead><tbody>
+    ${docs.map(d => `<tr class="click" data-act="abrirDocumento" data-id="${d.id}">${comCliente ? `<td>${sens(nomeV(cliente(d.clienteId)))}</td>` : ''}<td>${badge(TIPOS_DOC[d.tipo] || d.tipo, 'acc')}</td><td>${esc(d.titulo)}</td><td>${dataBR(isoOf(new Date(d.criadoEm)))}</td><td><button class="btn btn-sm" data-act="editarDocumento" data-id="${d.id}">Editar</button> <button class="btn btn-sm btn-danger" data-act="excluirDocumento" data-id="${d.id}">Excluir</button></td></tr>`).join('')}
+  </tbody></table></div>` : vazio('Nenhum documento ainda.'));
 function abaDocumentos(c, p) {
   const filtro = p.tipo || '';
   const docs = D.documentos.filter(d => d.clienteId === c.id && (!filtro || d.tipo === filtro)).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
-  return `<div class="hint-box">Crie documentos a partir dos modelos (Configuração › Modelos de documento) ou gere recibos ao registrar pagamentos. Tudo fica salvo aqui.</div>
-  <div class="toolbar"><button class="btn btn-primary" data-act="novoDocumento" data-c="${c.id}">+ Adicionar documento</button><span class="grow"></span>
+  return `<div class="toolbar"><button class="btn btn-primary" data-act="gerarPara" data-c="${c.id}">+ Gerar documento</button><button class="btn" data-act="novoDocumento" data-c="${c.id}">Escrever com um modelo meu</button><span class="grow"></span>
     <select class="pill-select" data-change="filtroDocs" data-c="${c.id}">${opt('', 'Tipo de documento: todos', filtro)}${Object.entries(TIPOS_DOC).map(([k, l]) => opt(k, l, filtro)).join('')}</select></div>
-  <div class="card">${docs.length ? `<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Título</th><th>Data</th><th></th></tr></thead><tbody>
-    ${docs.map(d => `<tr class="click" data-act="abrirDocumento" data-id="${d.id}"><td>${badge(TIPOS_DOC[d.tipo] || d.tipo, 'acc')}</td><td>${esc(d.titulo)}</td><td>${dataBR(d.criadoEm.slice(0, 10))}</td><td><button class="btn btn-sm" data-act="editarDocumento" data-id="${d.id}">Editar</button> <button class="btn btn-sm btn-danger" data-act="excluirDocumento" data-id="${d.id}">Excluir</button></td></tr>`).join('')}
-  </tbody></table></div>` : vazio('Nenhum documento ainda.')}</div>`;
+  <div class="card">${tabelaDocs(docs)}</div>`;
 }
 CHANGE.filtroDocs = el => go('cliente', { id: el.dataset.c, aba: 'documentos', tipo: el.value });
 ACT.abrirDocumento = el => { const d = D.documentos.find(x => x.id === el.dataset.id); if (d) { if (PILHA.length) fecharTodas(); abrirDoc(d.conteudo); } };
@@ -119,19 +119,27 @@ SUBMIT.criarDocumento = f => {
   fecharTodas(); salvar(`Documento criado: ${d.titulo}`, c.id); abrirDoc(conteudo);
 };
 ACT.editarDocumento = el => {
-  const doc = D.documentos.find(x => x.id === el.dataset.id);
+  const doc = D.documentos.find(x => x.id === el.dataset.id), k = doc.conteudo;
   abrirFolha(() => ({
     title: 'Editar documento', wide: true,
-    body: `<form data-submit="salvarEdicaoDoc" data-id="${doc.id}" id="f-edoc">${campo('Título no documento', inp('titulo', doc.conteudo.titulo, 'type="text"'))}
-      ${campo('Texto (linha em branco separa parágrafos)', txa('corpo', (doc.conteudo.corpo || []).join('\n\n'), 'class="tall" style="min-height:240px"'))}
-      ${doc.conteudo.clausulas ? '<p class="tiny">Este documento tem seções (prontuário/anamnese); só o texto principal é editável aqui. Para mudar o conteúdo, gere de novo.</p>' : ''}</form>`,
+    body: `<form data-submit="salvarEdicaoDoc" data-id="${doc.id}" id="f-edoc">${campo('Título no documento', inp('titulo', k.titulo, 'type="text"'))}
+      ${k.abertura != null ? campo('Abertura', txa('abertura', k.abertura, 'class="tall"')) : ''}
+      ${k.corpo ? campo('Texto (linha em branco separa parágrafos)', txa('corpo', k.corpo.join('\n\n'), 'class="tall" style="min-height:240px"')) : ''}
+      ${(k.clausulas || []).map((c, i) => campo(c.titulo, txa(`cl${i}`, c.texto, 'class="tall" style="min-height:120px"'))).join('')}
+      ${k.fechamento != null ? campo('Fechamento', txa('fechamento', k.fechamento)) : ''}
+      ${k.clausulas ? '<p class="tiny">Apague todo o texto de uma seção para tirá-la do documento.</p>' : ''}</form>`,
     foot: `<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-edoc">Salvar</button>`,
   }));
 };
 SUBMIT.salvarEdicaoDoc = (f, d) => {
-  const doc = D.documentos.find(x => x.id === f.dataset.id);
-  doc.conteudo.titulo = d.titulo; doc.conteudo.corpo = paragrafos(d.corpo); doc.editadoEm = new Date().toISOString();
-  fecharFolha(); salvar('Documento editado', doc.clienteId); abrirDoc(doc.conteudo);
+  const doc = D.documentos.find(x => x.id === f.dataset.id), k = doc.conteudo;
+  k.titulo = d.titulo;
+  if ('corpo' in d) k.corpo = paragrafos(d.corpo);
+  if ('abertura' in d) k.abertura = d.abertura.trim();
+  if ('fechamento' in d) k.fechamento = d.fechamento.trim();
+  if (k.clausulas) k.clausulas = k.clausulas.map((c, i) => ({ ...c, texto: d[`cl${i}`].trim() })).filter(c => c.texto).map((c, i, arr) => (/^\d+\. /.test(c.titulo) ? { ...c, titulo: c.titulo.replace(/^\d+/, i + 1) } : c));
+  doc.editadoEm = new Date().toISOString();
+  fecharFolha(); salvar('Documento editado', doc.clienteId); abrirDoc(k);
 };
 
 // Recibo de sessões já pagas (opção da aba Sessões)

@@ -7,7 +7,7 @@ const VIEWS = {};   // rota -> (params) => html
 const ACT = {};     // data-act -> (el, ev) => void
 const SUBMIT = {};  // data-submit -> (form, dados) => void
 const CHANGE = {};  // data-change -> (el, ev) => void
-const MOD_DA_ROTA = { painel: 'painel', clientes: 'clientes', cliente: 'clientes', sessao: 'clientes', agenda: 'agenda', financeiro: 'financeiro', relatorios: 'relatorios', clinica: 'painel', config: 'painel' };
+const MOD_DA_ROTA = { painel: 'painel', clientes: 'clientes', cliente: 'clientes', sessao: 'clientes', agenda: 'agenda', financeiro: 'financeiro', documentos: 'documentos', relatorios: 'relatorios', clinica: 'painel', config: 'painel' };
 
 function go(r, p = {}) {
   ROTA.r = r; ROTA.p = p;
@@ -30,6 +30,7 @@ function render() {
   $('.brand img').src = D.perfil.logo || MARCA.logoApp;
   $('.brand img').classList.toggle('logo-propria', !!D.perfil.logo);
   $('#main').innerHTML = (VIEWS[ROTA.r] || VIEWS.painel)(ROTA.p);
+  if (ROTA.r === 'documentos') montarPrevia();
 }
 
 // ------------------------------------------------------------
@@ -204,8 +205,8 @@ function el(tag, props = {}, children = []) {
 // cores dela são desconhecidas); senão a marca desta cópia; senão nome e título
 function marcaDoc(escura) {
   const p = D.perfil;
-  if (p.logo) return el('img', { src: p.logo, alt: '', class: 'logo-propria' });
-  if (MARCA.docClaro) return el('img', { src: escura ? MARCA.docEscuro : MARCA.docClaro, alt: '' });
+  if (p.logo) return el('img', { src: p.logo, alt: '', class: 'logo-propria', decoding: 'sync' });
+  if (MARCA.docClaro) return el('img', { src: escura ? MARCA.docEscuro : MARCA.docClaro, alt: '', decoding: 'sync' });
   return el('div', { class: 'doc-marca' }, [el('b', { text: p.nome || '[seu nome]' }), el('span', { text: tituloProf() })]);
 }
 function renderDocPage(container, conteudo) {

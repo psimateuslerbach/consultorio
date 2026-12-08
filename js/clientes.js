@@ -178,6 +178,12 @@ function formCadastro(c, novo) {
       ${campo('Celular', inp('resp.celular', r.celular, 'type="tel"'))}
       ${campo('E-mail', inp('resp.email', r.email, 'type="email"'))}
     </div>
+    <p class="small muted" style="margin:14px 0 0">Segundo responsável (opcional, assina junto no termo e no contrato)</p>
+    <div class="cols">
+      ${campo('Nome', inp('resp2.nome', r.outro?.nome || '', 'type="text"'))}
+      ${campo('Parentesco', inp('resp2.parentesco', r.outro?.parentesco || '', 'type="text"'))}
+      ${campo('CPF', inp('resp2.cpf', r.outro?.cpf || '', 'type="text" inputmode="numeric"'))}
+    </div>
     ${chk('resp.cobranca', r.cobranca, 'Recibos e Receita Saúde no nome e CPF do responsável')}
     ${chk('resp.lembretes', r.lembretes, 'Lembretes de sessão para o celular do responsável')}
   </div></details>
@@ -216,7 +222,7 @@ SUBMIT.salvarCliente = (f, d) => {
   for (const k of ['cep', 'cidade', 'uf', 'logradouro', 'numero', 'bairro', 'complemento']) c.endereco[k] = d['endereco.' + k];
   for (const k of ['naturalidade', 'escolaridade', 'profissao', 'contatoNome', 'contatoParentesco', 'contatoTelefone', 'origem', 'encaminhadoPor', 'cor']) c.adicionais[k] = d['ad.' + k];
   c.adicionais.tags = d['ad.tags'].split(',').map(t => t.trim()).filter(Boolean);
-  c.responsavel = { ativo: d['resp.ativo'], nome: d['resp.nome'], parentesco: d['resp.parentesco'], cpf: d['resp.cpf'], celular: d['resp.celular'], email: d['resp.email'], cobranca: d['resp.cobranca'], lembretes: d['resp.lembretes'] };
+  c.responsavel = { ativo: d['resp.ativo'], nome: d['resp.nome'], parentesco: d['resp.parentesco'], cpf: d['resp.cpf'], celular: d['resp.celular'], email: d['resp.email'], cobranca: d['resp.cobranca'], lembretes: d['resp.lembretes'], outro: { nome: d['resp2.nome'].trim(), parentesco: d['resp2.parentesco'].trim(), cpf: d['resp2.cpf'].trim() } };
   if (novo) D.clientes.push(c);
   if (!novo && statusAntes === 'ativo' && c.status !== 'ativo') {
     const futuras = D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId);

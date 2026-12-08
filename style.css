@@ -544,3 +544,18 @@ body.privado .sens { filter: blur(5px); }
 .campo-servico label > span i { color: var(--danger); font-style: normal; }
 .novo-servico { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 .novo-servico input { flex: 1 1 130px; }
+
+/* ---------- Gerar documento: formulário + prévia lado a lado ---------- */
+.gerar-layout { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.previa { position: sticky; top: 74px; min-width: 0; overflow: hidden; }
+.previa .doc-page { transform-origin: 0 0; }
+body.privado .previa { filter: blur(6px); }
+@media (max-width: 1100px) { .gerar-layout { grid-template-columns: minmax(0, 1fr); } .previa { position: static; } }
+.picker-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.picker-row button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: var(--r-pill); border: 1.5px solid var(--border); background: var(--surface-2); color: var(--text-2); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
+.picker-row button.on { background: var(--sky); border-color: var(--sky); color: #fff; }
+.picker-row button:disabled { opacity: .4; cursor: not-allowed; }
+.cor-row button.on { background: var(--surface); border-color: var(--text); color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); flex: 0 0 auto; }
+.data-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.rotulo { font-size: 12.5px; color: var(--text-2); font-weight: 500; margin: 14px 0 0; }
