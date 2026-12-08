@@ -4,6 +4,12 @@
 
 const selectSituacao = s => `<select class="pill-select" data-change="sit" data-id="${s.id}" aria-label="Situação">${Object.entries(SIT).map(([k, v]) => opt(k, v.l, s.situacao)).join('')}</select>`;
 
+// Sessão de quem paga por mês: mostra se o pacote daquele mês já foi pago
+function badgePacote(s) {
+  const l = cancelada(s) || s.valor > 0 ? null : pacoteDaSessao(s);
+  return !l ? '' : l.pagoEm ? badge('Pacote pago', 'ok') : badge('No pacote', 'acc');
+}
+
 // Linha de sessão usada no painel, na agenda (lista do dia) e na ficha
 function linhaSessao(s, { mostrarData = false, mostrarNome = true, excluir = false } = {}) {
   const c = cliente(s.clienteId);
@@ -14,7 +20,7 @@ function linhaSessao(s, { mostrarData = false, mostrarNome = true, excluir = fal
     ${mostrarNome ? avatar(c) : ''}
     <div class="main" data-act="abrirSessao" data-id="${s.id}">
       <div class="t">${mostrarNome ? sens(nomeV(c)) : esc(servico(s.servicoId)?.nome || 'Sessão')}</div>
-      <div class="s">${badgeSit(s)} ${s.modalidade === 'online' ? badge('Online', 'acc') : ''} ${pg ? badge('Pago', 'ok') : cobravel(s) ? (emAtraso(s) ? badge('Em atraso', 'bad') : badge('Não pago', 'warn')) : ''} ${temAnotacao(s) ? '<span class="tiny">✎ anotado</span>' : ''}</div>
+      <div class="s">${badgeSit(s)} ${s.modalidade === 'online' ? badge('Online', 'acc') : ''} ${pg ? badge('Pago', 'ok') : cobravel(s) ? (emAtraso(s) ? badge('Em atraso', 'bad') : badge('Não pago', 'warn')) : badgePacote(s)} ${temAnotacao(s) ? '<span class="tiny">✎ anotado</span>' : ''}</div>
     </div>
     ${valor}
     <div class="acts">

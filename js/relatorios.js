@@ -24,7 +24,7 @@ function relClientes() {
   <div class="grid c2">
     <div class="card"><div class="card-h"><h2>Ativos sem horário futuro</h2>${badge(String(ativosSemFuturo.length), ativosSemFuturo.length ? 'warn' : 'ok')}</div>${ativosSemFuturo.length ? ativosSemFuturo.map(c => `<div class="row"><span>${avatar(c)}</span><div class="main" ${rotaAttr('cliente', { id: c.id, aba: 'sessoes' })}><div class="t sens">${esc(nomeV(c))}</div><div class="s">Sem sessão agendada</div></div><button class="btn btn-sm" data-act="agendar" data-c="${c.id}">Agendar</button></div>`).join('') : vazio('Todos os ativos têm horário.')}</div>
     <div class="card"><div class="card-h"><h2>Onde nos conheceu?</h2></div>${barrasSimples(Object.entries(origem).sort((a, b) => b[1] - a[1]))}</div>
-    <div class="card"><div class="card-h"><h2>Tipo de plano (ativos)</h2></div>${barrasSimples([['Por sessão', planos.sessao], ['Mensalista', planos.mensal], ['Isento', planos.isento]])}</div>
+    <div class="card"><div class="card-h"><h2>Tipo de plano (ativos)</h2></div>${barrasSimples([['Por sessão', planos.sessao], ['Pacote mensal', planos.mensal], ['Isento', planos.isento]])}</div>
     <div class="card"><div class="card-h"><h2>Novos clientes em ${ano}</h2></div>${barrasSimples(novos.filter(x => x[1]))}${novos.some(x => x[1]) ? '' : vazio('Nenhum início registrado neste ano.')}</div>
   </div>`;
 }

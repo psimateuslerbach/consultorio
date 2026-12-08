@@ -64,8 +64,8 @@ function folhaSessao(id) {
       <div class="toolbar" style="margin:10px 0">${selectSituacao(s)} ${botaoWhats(s, 'Lembrete')}</div>
       ${s.motivo ? `<p class="small muted">Motivo: ${esc(s.motivo)}</p>` : ''}
       <dl class="kv" style="margin-top:8px">
-        <dt>Valor</dt><dd>${cobravel(s) ? moeda(s.valor) : c?.plano.tipo === 'mensal' ? 'Mensalista' : c?.plano.tipo === 'isento' ? 'Isento' : 'Sem cobrança'}</dd>
-        <dt>Pagamento</dt><dd>${pg ? `Pago em ${dataBR(pg.data)} (${esc(forma(pg.formaId)?.nome || '')}) <button class="btn btn-sm" data-act="verPagamento" data-id="${pg.id}">Ver</button>` : cobravel(s) ? `${emAtraso(s) ? badge('Em atraso', 'bad') : badge('Não pago', 'warn')} vence ${dataBR(vencimento(s))}` : '—'}</dd>
+        <dt>Valor</dt><dd>${cobravel(s) ? moeda(s.valor) : pacoteDaSessao(s) || c?.plano.tipo === 'mensal' ? 'Incluída no pacote mensal' : c?.plano.tipo === 'isento' ? 'Isento' : 'Sem cobrança'}</dd>
+        <dt>Pagamento</dt><dd>${pg ? `Pago em ${dataBR(pg.data)} (${esc(forma(pg.formaId)?.nome || '')}) <button class="btn btn-sm" data-act="verPagamento" data-id="${pg.id}">Ver</button>` : cobravel(s) ? `${emAtraso(s) ? badge('Em atraso', 'bad') : badge('Não pago', 'warn')} vence ${dataBR(vencimento(s))}` : (l => (l ? `${badgePacote(s)} ${l.pagoEm ? `em ${dataBR(l.pagoEm)}` : `${moeda(l.valor)}, vence ${dataBR(l.venc)}`}` : '—'))(cancelada(s) ? null : pacoteDaSessao(s))}</dd>
         <dt>Anotação</dt><dd>${temAnotacao(s) ? '✎ registrada' : 'nenhuma'}</dd>
       </dl>`,
     foot: `<button class="btn btn-danger" data-act="excluirSessao" data-id="${s.id}">Excluir</button><span class="grow"></span>

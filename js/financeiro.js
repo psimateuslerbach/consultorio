@@ -44,6 +44,12 @@ function chipsTipo(itens, p, atual) {
   const ids = D.config.tipos.filter(t => !t.arquivado || tot[t.id]).map(t => t.id);
   return `<div class="chips" style="margin-bottom:14px">${['todas', ...ids].map(k => `<button class="chip${atual === k ? ' on' : ''}" ${rotaAttr('financeiro', { ...p, prop: k })}>${k === 'todas' ? 'Todos os tipos' : esc(nomeTipo(k))}<span class="n">${moeda(k === 'todas' ? somar(itens, x => x.valor) : tot[k] || 0)}</span></button>`).join('')}</div>`;
 }
+// As sessões que o pacote do mês cobre
+function textoPacote(l) {
+  if (!l.auto) return '';
+  const ss = sessoesDoPacote(l.clienteId, mesPacote(l));
+  return `<br><span class="tiny">${ss.length ? `${ss.length} ${ss.length === 1 ? 'sessão' : 'sessões'}: ${juntarE(ss.map(s => dataCurta(s.data)))}` : 'nenhuma sessão marcada neste mês'}</span>`;
+}
 const propAtual = p => (p.prop && p.prop !== 'todas' && tipoFin(p.prop) ? p.prop : 'todas');
 // Alterar: paga pelo "Pagar" edita o pagamento; sessão edita a sessão; o resto, o lançamento
 const attrEditarReceita = it => (it.ref.pagamentoId ? `data-act="editarPagamento" data-id="${it.ref.pagamentoId}"` : it.k === 'sessao' ? `data-act="editarSessao" data-id="${it.id}"` : `data-act="editarLanc" data-id="${it.id}"`);
@@ -58,9 +64,9 @@ function finReceitas(mk, p) {
   <div class="stats"><div class="stat"><div class="k">Total previsto</div><div class="v">${moeda(somar(todos, x => x.valor))}</div></div>
     <div class="stat ok"><div class="k">Receitas pagas</div><div class="v">${moeda(somar(todos.filter(x => x.pagoEm), x => x.valor))}</div></div>
     <div class="stat warn"><div class="k">Receitas não pagas</div><div class="v">${moeda(somar(todos.filter(x => !x.pagoEm), x => x.valor))}</div></div></div>
-  <div class="hint-box">Aqui entram as receitas <b>pagas em ${esc(nomeMes(mk))}</b> e as <b>não pagas com vencimento em ${esc(nomeMes(mk))}</b>. Toda sessão agendada de cliente "por sessão" já aparece como receita prevista.</div>
+  <div class="hint-box">Aqui entram as receitas <b>pagas em ${esc(nomeMes(mk))}</b> e as <b>não pagas com vencimento em ${esc(nomeMes(mk))}</b>. Sessões agendadas e pacotes mensais já aparecem como receita prevista, inclusive nos próximos meses.</div>
   <div class="card"><div class="table-wrap"><table><thead><tr><th>Situação</th><th>Descrição</th><th>Cliente</th><th>Tipo</th><th>Vencimento</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-  ${itens.length ? itens.map(it => `<tr><td>${it.pagoEm ? badge('Pago', 'ok') : it.venc < hoje() ? badge('Atrasado', 'bad') : badge('Não pago', 'warn')}</td><td>${esc(it.desc)}${it.k === 'lanc' ? ` <span class="tiny">${esc(categoria(it.ref.categoriaId)?.nome || '')}</span>` : ''}</td><td>${nomeItem(it)}</td><td>${badge(nomeTipo(it.prop), it.prop === 'clinica' ? '' : 'info')}</td><td>${dataBR(it.venc)}</td><td class="num">${moeda(it.valor)}</td>
+  ${itens.length ? itens.map(it => `<tr><td>${it.pagoEm ? badge('Pago', 'ok') : it.venc < hoje() ? badge('Atrasado', 'bad') : badge('Não pago', 'warn')}</td><td>${esc(it.desc)}${it.k === 'lanc' ? ` <span class="tiny">${it.ref.auto ? '' : esc(categoria(it.ref.categoriaId)?.nome || '')}</span>${textoPacote(it.ref)}` : ''}</td><td>${nomeItem(it)}</td><td>${badge(nomeTipo(it.prop), it.prop === 'clinica' ? '' : 'info')}</td><td>${dataBR(it.venc)}</td><td class="num">${moeda(it.valor)}</td>
     <td>${!it.pagoEm && it.clienteId ? `<button class="btn btn-sm btn-primary" data-act="pagar" data-c="${it.clienteId}" data-${it.k === 'sessao' ? 's' : 'l'}="${it.id}">Pagar</button> ` : ''}${it.ref.pagamentoId ? `<button class="btn btn-sm" data-act="verPagamento" data-id="${it.ref.pagamentoId}">Ver</button> ` : ''}<button class="btn btn-sm" ${attrEditarReceita(it)}>Editar</button></td></tr>`).join('') : `<tr><td colspan="7">${vazio('Nenhuma receita no período.')}</td></tr>`}
   </tbody></table></div></div>`;
 }
@@ -159,7 +165,7 @@ function folhaPagar(cid, pre) {
     title: 'Efetuar pagamento',
     body: abertos.length ? `<form data-submit="salvarPagamento" data-c="${cid}" id="f-pg">
       <p class="small">Cliente: <b class="sens">${esc(nomeV(c))}</b>. Marque o que está sendo pago.</p>
-      <div class="card" style="padding:4px 12px;max-height:260px;overflow:auto">${abertos.map(it => `<label class="cb" style="margin:8px 0"><input type="checkbox" name="itens[]" value="${it.k}:${it.id}" data-valor="${it.valor}"${marcado(it) ? ' checked' : ''}><span style="flex:1">${esc(it.desc)} ${it.k === 'sessao' && futuros.includes(it.id) ? badge('futura', 'info') : it.venc < hoje() ? badge('atrasada', 'bad') : ''}<br><span class="tiny">vence ${dataBR(it.venc)}</span></span><b>${moedaBR(it.valor)}</b></label>`).join('')}</div>
+      <div class="card" style="padding:4px 12px;max-height:260px;overflow:auto">${abertos.map(it => `<label class="cb" style="margin:8px 0"><input type="checkbox" name="itens[]" value="${it.k}:${it.id}" data-valor="${it.valor}"${marcado(it) ? ' checked' : ''}><span style="flex:1">${esc(it.desc)} ${(it.k === 'sessao' && futuros.includes(it.id)) || (it.k === 'lanc' && mesDe(it.venc) > mesDe(hoje())) ? badge('futura', 'info') : it.venc < hoje() ? badge('atrasada', 'bad') : ''}<br><span class="tiny">vence ${dataBR(it.venc)}</span></span><b>${moedaBR(it.valor)}</b></label>`).join('')}</div>
       <p style="text-align:right;font-weight:700;margin:8px 0 0">Total a pagar: <span data-total>R$ 0,00</span></p>
       ${chk('isento', false, 'Pagamento isento (zera o valor das sessões marcadas)')}
       <div class="cols">${campo('Data de pagamento', inp('data', hoje(), 'type="date" required'), true)}${campo('Forma de pagamento', `<select name="formaId">${optsFormas(c.plano.forma)}</select>`)}</div>
@@ -284,7 +290,7 @@ SUBMIT.salvarLanc = (f, d) => {
   if (f.dataset.id) {
     const l = D.lancamentos.find(x => x.id === f.dataset.id);
     Object.assign(l, { prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao, valor, venc: d.venc, obs: d.obs, clienteId: 'clienteId' in d && !l.auto ? d.clienteId || null : l.clienteId || null });
-    l.pagoEm = pagoEm;
+    l.pagoEm = pagoEm; if (l.auto) l.manual = true;
     fecharFolha(); salvar('Lançamento editado'); return;
   }
   const n = d.repetir ? Math.min(120, Math.max(2, +d.vezes || 2)) : 1;
@@ -299,7 +305,7 @@ SUBMIT.salvarLanc = (f, d) => {
 ACT.apagarLanc = el => {
   const l = D.lancamentos.find(x => x.id === el.dataset.id);
   if (l.pagamentoId) { toast('Desfaça o pagamento antes de excluir.'); return; }
-  if (l.auto) { if (!confirma('Cancelar esta mensalidade? Ela deixa de ser cobrada.')) return; l.cancelado = true; fecharFolha(); salvar('Mensalidade cancelada', l.clienteId); return; }
+  if (l.auto) { if (!confirma('Cancelar o pacote deste mês? Ele deixa de ser cobrado.')) return; l.cancelado = true; fecharFolha(); salvar('Pacote do mês cancelado', l.clienteId); return; }
   const serie = l.serieId ? D.lancamentos.filter(x => x.serieId === l.serieId && !x.pagoEm && x.venc >= l.venc).length : 0;
   if (serie > 1 && confirma(`Excluir também as próximas ${serie - 1} repetições ainda não pagas?`)) D.lancamentos = D.lancamentos.filter(x => !(x.serieId === l.serieId && !x.pagoEm && x.venc >= l.venc));
   else { if (!confirma('Excluir este lançamento?')) return; D.lancamentos = D.lancamentos.filter(x => x.id !== l.id); }

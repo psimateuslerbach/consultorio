@@ -56,7 +56,7 @@ function gerarReciboPagamento(pg) {
   const modelo = D.config.modelos.find(m => m.tipo === 'recibo') || modelosPadrao()[0];
   const ss = pg.sessaoIds.map(sessao).filter(Boolean).sort(ordSessao);
   const conteudo = conteudoDeModelo(modelo, c, { sessoes: ss, total: pg.valor, dataPagamento: pg.data, dataDoc: pg.data });
-  if (!ss.length && pg.lancIds.length) conteudo.corpo = [`Recebi de ${pagadorDe(c).nome}${pagadorDe(c).cpf ? `, CPF ${pagadorDe(c).cpf}` : ''}, a quantia de ${moedaBR(pg.valor)} (${extenso(pg.valor)}), referente a ${pg.lancIds.map(id => D.lancamentos.find(l => l.id === id)?.descricao).filter(Boolean).join(', ').toLowerCase()} do atendimento psicológico de ${c.nome}.`, `Pagamento recebido em ${dataBR(pg.data)}.`];
+  if (!ss.length && pg.lancIds.length) conteudo.corpo = [`Recebi de ${pagadorDe(c).nome}${pagadorDe(c).cpf ? `, CPF ${pagadorDe(c).cpf}` : ''}, a quantia de ${moedaBR(pg.valor)} (${extenso(pg.valor)}), referente a ${juntarE(pg.lancIds.map(id => D.lancamentos.find(l => l.id === id)).filter(Boolean).map(l => { const ss = l.auto ? sessoesDoPacote(l.clienteId, mesPacote(l)).filter(realizada) : []; return (l.descricao || 'serviços').toLowerCase() + (ss.length ? ` (${ss.length === 1 ? 'sessão' : 'sessões'} de ${juntarE(ss.map(s => dataBR(s.data)))})` : ''); }))} do atendimento psicológico de ${c.nome}.`, `Pagamento recebido em ${dataBR(pg.data)}.`];
   const doc = salvarDocumento(c, 'recibo', `Recibo ${dataBR(pg.data)}`, conteudo);
   pg.reciboDocId = doc.id;
   return doc;

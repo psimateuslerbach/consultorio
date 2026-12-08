@@ -47,7 +47,7 @@ ACT.opcoesClientes = () => abrirFolha(() => ({
 }));
 ACT.exportarClientes = () => {
   const linhas = [['Nome', 'Nome social', 'Status', 'CPF', 'Celular', 'E-mail', 'Nascimento', 'Plano', 'Valor', 'Início', 'Tags', 'Responsável', 'CPF responsável']];
-  D.clientes.forEach(c => linhas.push([c.nome, c.nomeSocial, STATUS_CLIENTE[c.status], c.cpf, c.celular, c.email, dataBR(c.nascimento), { sessao: 'Por sessão', mensal: 'Mensalista', isento: 'Isento' }[c.plano.tipo], c.plano.valor, dataBR(c.inicio), c.adicionais.tags.join(', '), c.responsavel.ativo ? c.responsavel.nome : '', c.responsavel.ativo ? c.responsavel.cpf : '']));
+  D.clientes.forEach(c => linhas.push([c.nome, c.nomeSocial, STATUS_CLIENTE[c.status], c.cpf, c.celular, c.email, dataBR(c.nascimento), { sessao: 'Por sessão', mensal: 'Pacote mensal', isento: 'Isento' }[c.plano.tipo], c.plano.valor, dataBR(c.inicio), c.adicionais.tags.join(', '), c.responsavel.ativo ? c.responsavel.nome : '', c.responsavel.ativo ? c.responsavel.cpf : '']));
   baixarArquivo(`clientes-${hoje()}.csv`, csv(linhas), 'text/csv');
   registrar('Exportou lista de clientes'); persistir();
 };
@@ -87,7 +87,7 @@ function abaPrincipal(c) {
   const cont = { presente: 0, ausente: 0, cancel: 0, sem: 0 };
   ss.forEach(s => { if (realizada(s)) cont.presente++; else if (s.situacao === 'ausente') cont.ausente++; else if (cancelada(s)) cont.cancel++; else if (semPontuacao(s)) cont.sem++; });
   const abertos = abertosDoCliente(c.id).filter(it => it.venc <= hoje());
-  const plano = { sessao: 'Por sessão', mensal: 'Por mês (mensalista)', isento: 'Isento' }[c.plano.tipo];
+  const plano = { sessao: 'Por sessão', mensal: 'Pacote mensal', isento: 'Isento' }[c.plano.tipo];
   const venc = (VENCIMENTOS.find(v => v[0] === c.plano.vencimento) || VENCIMENTOS[0])[1].toLowerCase();
   return `<div class="grid c2">
     <div class="card"><div class="card-h"><h2>Dados principais</h2><button class="btn btn-sm" data-act="abaFicha" data-id="${c.id}" data-k="cadastro">Editar</button></div>
@@ -140,8 +140,8 @@ function formCadastro(c, novo) {
       ${campo('Grupo (anamnese)', `<select name="grupo">${opts(Object.entries(GRUPOS_ANAMNESE), c.grupo)}</select>`)}
     </div>
     <div class="cols">
-      ${campo('Plano financeiro', `<select name="plano.tipo" data-change="tipoPlano">${opts([['sessao', 'Por sessão'], ['mensal', 'Por mês (mensalista)'], ['isento', 'Isento']], pl.tipo)}</select>`, true)}
-      <label class="f" data-plano="valor"${pl.tipo === 'isento' ? ' hidden' : ''}><span>${pl.tipo === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão'} (R$)</span>${inp('plano.valor', valorCampo(pl.valor), 'type="text" inputmode="decimal" placeholder="0,00"')}</label>
+      ${campo('Plano financeiro', `<select name="plano.tipo" data-change="tipoPlano">${opts([['sessao', 'Por sessão'], ['mensal', 'Pacote mensal (valor fixo por mês)'], ['isento', 'Isento']], pl.tipo)}</select>`, true)}
+      <label class="f" data-plano="valor"${pl.tipo === 'isento' ? ' hidden' : ''}><span>${pl.tipo === 'mensal' ? 'Valor do pacote por mês' : 'Valor da sessão'} (R$)</span>${inp('plano.valor', valorCampo(pl.valor), 'type="text" inputmode="decimal" placeholder="0,00"')}</label>
       <label class="f" data-plano="venc"${pl.tipo !== 'sessao' ? ' hidden' : ''}><span>Vencimento</span><select name="plano.vencimento" data-change="tipoPlano">${opts(VENCIMENTOS, pl.vencimento)}</select></label>
       <label class="f" data-plano="dia"${pl.tipo !== 'mensal' ? ' hidden' : ''}><span>Dia do vencimento</span><select name="plano.diaVenc">${opts([['fim', 'Último dia do mês'], ...Array.from({ length: 28 }, (_, i) => [i + 1, `Dia ${i + 1}`])], pl.diaVenc)}</select></label>
       <div data-plano="tipo"${pl.tipo === 'isento' ? ' hidden' : ''}>${campoLista('tipo', 'plano.prop', 'Tipo de receita', pl.prop || 'clinica')}</div>
@@ -196,14 +196,14 @@ function formCadastro(c, novo) {
 }
 function explicaPlano(tipo, venc) {
   if (tipo === 'isento') return 'Sessões deste cliente não geram cobrança.';
-  if (tipo === 'mensal') return 'Uma mensalidade é lançada por mês; as sessões não são cobradas uma a uma.';
+  if (tipo === 'mensal') return 'Um valor por mês cobre todas as sessões dele. Os próximos meses com sessão na agenda já aparecem nas receitas previstas.';
   if (venc === 'fimMes') return 'Cada sessão vira um valor a receber, e todas as do mês vencem juntas no último dia dele.';
   return `Cada sessão vira um valor a receber, com vencimento ${{ dia: 'no dia da sessão', antes: 'um dia antes', depois: 'um dia depois' }[venc] || 'no dia da sessão'}.`;
 }
 CHANGE.tipoPlano = el => {
   const f = el.form, t = f.elements['plano.tipo'].value;
   f.querySelector('[data-plano="valor"]').hidden = t === 'isento';
-  f.querySelector('[data-plano="valor"] span').textContent = (t === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão') + ' (R$)';
+  f.querySelector('[data-plano="valor"] span').textContent = (t === 'mensal' ? 'Valor do pacote por mês' : 'Valor da sessão') + ' (R$)';
   f.querySelector('[data-plano="venc"]').hidden = t !== 'sessao';
   f.querySelector('[data-plano="dia"]').hidden = t !== 'mensal';
   f.querySelector('[data-plano="forma"]').hidden = f.querySelector('[data-plano="tipo"]').hidden = t === 'isento';
@@ -215,7 +215,7 @@ SUBMIT.salvarCliente = (f, d) => {
   const c = novo ? clienteNovo() : cliente(f.dataset.id);
   if (!c) return;
   if (!d.nome.trim()) { toast('Informe o nome.'); return; }
-  const propAntes = c.plano.prop || 'clinica';
+  const planoAntes = { ...c.plano }, propAntes = c.plano.prop || 'clinica';
   const valorAntes = c.plano.tipo === 'sessao' ? c.plano.valor : 0;
   const statusAntes = c.status, servicoAntes = c.servicoId;
   Object.assign(c, { nome: d.nome.trim(), nomeSocial: d.nomeSocial.trim(), celular: d.celular, email: d.email, cpf: d.cpf, rg: d.rg, nascimento: d.nascimento, genero: d.genero, obs: d.obs, status: d.status, inicio: d.inicio, servicoId: d.servicoId, modalidade: d.modalidade, grupo: d.grupo });
@@ -249,13 +249,24 @@ SUBMIT.salvarCliente = (f, d) => {
     lancs.forEach(l => { if (todas || (l.auto && !antigos.includes(l))) l.prop = c.plano.prop; });
   }
   // Mensalidade em aberto, deste mês em diante, acompanha o novo dia de vencimento
-  if (c.plano.tipo === 'mensal') D.lancamentos.filter(l => l.auto && l.clienteId === c.id && !l.pagoEm && mesDe(l.venc) >= mesDe(hoje())).forEach(l => { l.venc = vencMensalidade(c.plano, mesDe(l.venc)); });
+  if (c.plano.tipo === 'mensal') D.lancamentos.filter(l => l.auto && l.clienteId === c.id && !l.pagoEm && !l.manual && mesPacote(l) >= mesDe(hoje())).forEach(l => { l.venc = vencMensalidade(c.plano, mesPacote(l)); });
   // Trocou o valor do plano: as próximas sessões que seguiam o valor antigo acompanham.
   // As que tiveram o valor alterado à mão ficam como estão
   const valorAgora = c.plano.tipo === 'sessao' ? c.plano.valor : 0;
   if (!novo && valorAgora !== valorAntes) {
     D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId && s.valor === valorAntes).forEach(s => { s.valor = valorAgora; });
     D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada && sr.valor === valorAntes).forEach(sr => { sr.valor = valorAgora; });
+  }
+  if (!novo) {
+    const mk = mesDe(hoje()), mes = nomeMes(mk), doMes = D.lancamentos.find(l => l.chave === chavePacote(c.id, mk));
+    const aberto = doMes && !doMes.pagoEm && !doMes.cancelado ? doMes : null;
+    if (planoAntes.tipo === 'mensal' && c.plano.tipo !== 'mensal' && aberto && confirma(`Cancelar o pacote de ${mes}, em aberto (${moedaBR(aberto.valor)})?\n\nSe não cancelar, ele continua a receber, junto com as sessões cobradas daqui para a frente.`)) aberto.cancelado = true;
+    if (planoAntes.tipo === 'mensal' && c.plano.tipo === 'mensal' && aberto && c.plano.valor !== planoAntes.valor && aberto.valor === planoAntes.valor && confirma(`Mudar também o pacote de ${mes}, em aberto, de ${moedaBR(aberto.valor)} para ${moedaBR(c.plano.valor)}?\n\nCancelar muda só a partir do mês que vem.`)) aberto.valor = c.plano.valor;
+    if (planoAntes.tipo !== 'mensal' && c.plano.tipo === 'mensal') {
+      if (doMes?.cancelado) D.lancamentos = D.lancamentos.filter(l => l !== doMes);
+      const avulsas = D.sessoes.filter(s => s.clienteId === c.id && mesDe(s.data) === mk && cobravel(s) && !s.pagamentoId);
+      if (avulsas.length && confirma(`Há ${avulsas.length} ${avulsas.length === 1 ? 'sessão avulsa' : 'sessões avulsas'} de ${mes} em aberto (${moedaBR(somar(avulsas, s => s.valor))}). Incluir no pacote deste mês?\n\nSe não incluir, são cobradas além do pacote.`)) avulsas.forEach(s => { s.valor = 0; });
+    }
   }
   salvar(novo ? 'Cliente cadastrado' : 'Cadastro atualizado', c.id);
   toast(novo ? 'Cliente cadastrado.' : 'Dados atualizados.');
@@ -439,7 +450,7 @@ function abaFinanceiroCliente(c) {
       <div class="stat ok"><div class="k">Receitas pagas</div><div class="v">${moeda(somar(pagos, x => x.valor))}</div></div>
       <div class="stat warn"><div class="k">Não pagas</div><div class="v">${moeda(somar(abertos, x => x.valor))}</div><div class="x">${moeda(somar(abertos.filter(x => x.venc < hoje()), x => x.valor))} vencido</div></div>
     </div>
-    <div class="hint-box">Plano: <b>${{ sessao: 'por sessão', mensal: 'mensalista', isento: 'isento' }[c.plano.tipo]}</b>${c.plano.tipo !== 'isento' ? ` · ${moeda(c.plano.valor)}` : ''}. Para alterar, use a aba Cadastro.</div>
+    <div class="hint-box">Plano: <b>${{ sessao: 'por sessão', mensal: 'pacote mensal', isento: 'isento' }[c.plano.tipo]}</b>${c.plano.tipo !== 'isento' ? ` · ${moeda(c.plano.valor)}` : ''}. Para alterar, use a aba Cadastro.</div>
     <div class="card"><div class="card-h"><h2>Em aberto</h2>${abertos.length ? `<button class="btn btn-sm btn-primary" data-act="pagar" data-c="${c.id}">Pagar</button>` : ''}</div>
       ${abertos.length ? `<div class="table-wrap"><table><thead><tr><th>Situação</th><th>Descrição</th><th>Vencimento</th><th class="num">Valor</th></tr></thead><tbody>
       ${abertos.map(it => `<tr><td>${it.venc < hoje() ? badge('Em atraso', 'bad') : badge('Não pago', 'warn')}</td><td>${esc(it.desc)}</td><td>${dataBR(it.venc)}</td><td class="num">${moeda(it.valor)}</td></tr>`).join('')}</tbody></table></div>` : vazio('Nada em aberto.')}

@@ -355,22 +355,32 @@ function encerrarSerie(serieId, aPartirDe) {
 const horarioTxt = s => (s.semHorario || !s.inicio ? 'horário não registrado' : `${s.inicio} às ${s.fim}`);
 const temAnotacao = s => Object.values(s.campos || {}).some(v => v && String(v).trim());
 
-// Mensalistas: uma mensalidade por mês com sessão (ou mês corrente, se ativo).
+// Pacote mensal: um valor por mês, que cobre as sessões dele. Vale para cada mês
+// com sessão, incluindo os próximos (previsão), e para o mês atual do cliente ativo.
+const chavePacote = (cid, mk) => `mens:${cid}:${mk}`;
+const mesPacote = l => l.chave.slice(-7);
+const sessoesDoPacote = (cid, mk) => D.sessoes.filter(s => s.clienteId === cid && !cancelada(s) && !(s.valor > 0) && mesDe(s.data) === mk).sort(ordSessao);
+const pacoteDaSessao = s => D.lancamentos.find(l => l.chave === chavePacote(s.clienteId, mesDe(s.data)) && !l.cancelado);
 function gerarMensalidades() {
-  const mkAtual = mesDe(hoje());
+  const mkAtual = mesDe(hoje()), querem = new Map();
   for (const c of D.clientes) {
     if (c.plano.tipo !== 'mensal' || !(c.plano.valor > 0)) continue;
-    const meses = new Set(D.sessoes.filter(s => s.clienteId === c.id && !cancelada(s) && mesDe(s.data) <= mkAtual).map(s => mesDe(s.data)));
+    const meses = new Set(D.sessoes.filter(s => s.clienteId === c.id && !cancelada(s) && (c.status === 'ativo' || mesDe(s.data) <= mkAtual)).map(s => mesDe(s.data)));
     if (c.status === 'ativo') meses.add(mkAtual);
     for (const mk of meses) {
-      // Só a partir do mês em que virou mensalista, e nunca por cima do histórico importado
+      // Só a partir do mês em que entrou no pacote, e nunca por cima do histórico importado
       if (c.plano.desde && mk < c.plano.desde) continue;
       if (D.lancamentos.some(l => l.clienteId === c.id && l.importado === 'financas' && mesDe(l.venc) === mk)) continue;
-      const chave = `mens:${c.id}:${mk}`;
-      if (D.lancamentos.some(l => l.chave === chave)) continue;
-      D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: c.plano.prop || 'clinica', categoriaId: 'c-mensal', descricao: `Mensalidade ${nomeMes(mk)}`, valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), pagoEm: null, clienteId: c.id, auto: true });
+      querem.set(chavePacote(c.id, mk), [c, mk]);
     }
   }
+  // Previsão dos próximos meses: some se o cliente saiu do pacote ou ficou sem sessão no mês,
+  // e acompanha o plano, menos onde o valor foi alterado à mão. O que já foi pago não muda
+  const previsto = l => l.auto && !l.pagoEm && !l.cancelado && mesPacote(l) > mkAtual;
+  D.lancamentos = D.lancamentos.filter(l => !previsto(l) || querem.has(l.chave));
+  for (const l of D.lancamentos) if (previsto(l) && !l.manual) { const [c, mk] = querem.get(l.chave); Object.assign(l, { valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), prop: c.plano.prop || 'clinica' }); }
+  const existem = new Set(D.lancamentos.map(l => l.chave));
+  for (const [chave, [c, mk]] of querem) if (!existem.has(chave)) D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: c.plano.prop || 'clinica', categoriaId: 'c-mensal', descricao: `Pacote de ${nomeMes(mk)}`, valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), pagoEm: null, clienteId: c.id, auto: true });
 }
 
 function gerarAutomaticos() { if (!D) return; gerarSeries(); gerarMensalidades(); }

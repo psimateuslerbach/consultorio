@@ -181,7 +181,7 @@ function montarAgendar(sh) {
       res.innerHTML = `As sessões acontecerão <b>${freq === 'mensal' ? `todo dia ${parseISO(d).getDate()}` : `toda ${diasTxt}${freq === 'quinzenal' ? ' (a cada 15 dias)' : ''}`}</b> às <b>${esc(ini)}</b>${term === 'apos' ? ` e terminarão após <b>${esc(f.elements.n.value)} sessões</b>` : term === 'data' && f.elements.ate.value ? ` até <b>${dataBR(f.elements.ate.value)}</b>` : ''}. As próximas 12 semanas ficam na agenda; o resto aparece aos poucos.`;
     } else res.hidden = true;
     const c = cliente(f.elements.clienteId.value);
-    sh.querySelector('[data-cobranca]').textContent = c ? `Cobrança: ${c.plano.tipo === 'sessao' ? `${moedaBR(c.plano.valor)} por sessão (plano do cliente)` : c.plano.tipo === 'mensal' ? 'mensalista, sem cobrança por sessão' : 'isento'}.` : '';
+    sh.querySelector('[data-cobranca]').textContent = c ? `Cobrança: ${c.plano.tipo === 'sessao' ? `${moedaBR(c.plano.valor)} por sessão (plano do cliente)` : c.plano.tipo === 'mensal' ? 'incluída no pacote mensal' : 'isento'}.` : '';
   };
   sh.querySelectorAll('[data-tipo]').forEach(b => b.addEventListener('click', () => { f.elements.tipo.value = b.dataset.tipo; [...f.elements.tipo].forEach(r => { r.checked = r.value === b.dataset.tipo; }); atualizar(); }));
   f.elements.clienteId.addEventListener('change', () => {
