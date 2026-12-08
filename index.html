@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Consultório</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0E4C63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Consultório">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mod="painel">
+
+<!-- Acesso: senha local que abre o cofre criptografado deste aparelho -->
+<section id="lock" class="lock">
+  <div class="lock-card">
+    <img alt="" class="lock-logo">
+    <h1>Consultório</h1>
+    <p id="lock-msg" class="lock-msg"></p>
+    <form id="lock-form" autocomplete="off">
+      <input type="password" id="lock-pass" placeholder="Senha" autocomplete="current-password" required>
+      <input type="password" id="lock-pass2" placeholder="Repita a senha" autocomplete="new-password" hidden>
+      <button type="submit" class="btn btn-primary" id="lock-btn" style="justify-content:center">Entrar</button>
+    </form>
+    <p id="lock-err" class="lock-err"></p>
+    <p id="lock-dica" class="hint-box" style="margin:0 0 10px;text-align:left" hidden></p>
+    <button type="button" class="btn btn-ghost btn-sm" id="lock-restore">Restaurar de um backup</button>
+  </div>
+</section>
+
+<div class="shell" id="app" hidden>
+  <aside class="side">
+    <div class="brand"><img alt=""><b>Consultório</b></div>
+    <nav class="nav" id="nav">
+      <button data-act="go" data-r="painel"><span class="ic">⌂</span>Painel</button>
+      <button data-act="go" data-r="clientes"><span class="ic">☺</span>Clientes</button>
+      <button data-act="go" data-r="agenda"><span class="ic">▦</span>Agenda</button>
+      <button data-act="go" data-r="financeiro"><span class="ic">$</span>Financeiro</button>
+      <button data-act="go" data-r="relatorios"><span class="ic">▤</span>Relatórios</button>
+      <button data-act="go" data-r="clinica"><span class="ic">⌘</span>Minha clínica</button>
+      <button data-act="go" data-r="config"><span class="ic">⚙</span>Configuração</button>
+    </nav>
+    <div class="side-foot">Dados só neste aparelho, criptografados.</div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <button class="icon-btn burger" data-act="drawer" aria-label="Menu">☰</button>
+      <div class="search">
+        <input type="search" id="busca" placeholder="Buscar clientes" autocomplete="off">
+        <div class="search-res" id="busca-res" hidden></div>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-backup" data-act="fazerBackup" title="Salvar uma cópia criptografada dos dados" aria-label="Fazer backup">💾<span>Fazer backup</span></button>
+        <button class="icon-btn" id="btn-privado" data-act="privado" title="Ocultar dados sensíveis" aria-label="Ocultar dados sensíveis">◐</button>
+        <button class="icon-btn" data-act="trancar" title="Bloquear o sistema" aria-label="Bloquear o sistema">🔒</button>
+      </div>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<div class="modal-overlay" id="modal-doc">
+  <div class="modal-toolbar">
+    <button class="btn" data-act="fecharDoc">Fechar</button>
+    <span class="spacer"></span>
+    <button class="btn btn-primary" data-act="imprimirDoc">Imprimir / salvar PDF</button>
+  </div>
+  <div class="doc-wrap"><div class="doc-page" id="doc-page"></div></div>
+</div>
+
+<input type="file" id="file-in" hidden>
+
+<script src="js/marca.js"></script>
+<script src="crypto.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/painel.js"></script>
+<script src="js/clientes.js"></script>
+<script src="js/sessao.js"></script>
+<script src="js/agenda.js"></script>
+<script src="js/financeiro.js"></script>
+<script src="js/documentos.js"></script>
+<script src="js/relatorios.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/config.js"></script>
+<script src="js/importar.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
