@@ -47,7 +47,7 @@ document.addEventListener('submit', ev => {
   const f = ev.target.closest('form[data-submit]');
   if (!f) return;
   ev.preventDefault();
-  $$('.campo-servico', f).forEach(cx => { if (!cx.querySelector('.novo-servico').hidden && cx.querySelector('[data-novo-servico]').value.trim()) criarServicoDoCampo(cx); });
+  $$('.campo-lista', f).forEach(cx => { if (!cx.querySelector('.novo-item').hidden && cx.querySelector('[data-novo-item]').value.trim()) criarItemDaLista(cx); });
   SUBMIT[f.dataset.submit]?.(f, dadosForm(f));
 });
 ['change', 'input'].forEach(tipo => document.addEventListener(tipo, ev => {
@@ -153,31 +153,44 @@ const optsClientes = (sel, filtro = c => c.status === 'ativo' || c.status === 'e
   [...D.clientes].filter(c => filtro(c) || c.id === sel).sort((a, b) => nomeCliente(a).localeCompare(nomeCliente(b), 'pt-BR')).map(c => opt(c.id, nomeCliente(c), sel)).join('');
 const optsFormas = sel => D.config.formas.map(f => opt(f.id, f.nome, sel)).join('');
 const optsServicos = sel => D.config.servicos.filter(s => !s.arquivado || s.id === sel).map(s => opt(s.id, s.nome, sel)).join('');
-const listaServicos = () => `<datalist id="lista-servicos">${SERVICOS_SUGERIDOS.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
-// Campo "Serviço": a última opção abre ali mesmo um espaço para escrever outro
-// serviço, sem trocar de tela nem perder o que já foi preenchido
-const campoServico = (label, sel, obrig) => `<div class="f campo-servico"><label><span>${esc(label)}${obrig ? ' <i>*</i>' : ''}</span>
-  <select name="servicoId" data-change="escolheServico" data-antes="${esc(sel || servicoPadrao()?.id)}">${optsServicos(sel || servicoPadrao()?.id)}<option value="__novo">+ Adicionar outro serviço…</option></select></label>
-  <div class="novo-servico" hidden><input type="text" data-novo-servico list="lista-servicos" maxlength="60" placeholder="Escreva o serviço" aria-label="Nome do novo serviço"><button type="button" class="btn btn-sm btn-primary" data-act="criarServico">Adicionar</button><button type="button" class="btn btn-sm" data-act="cancelarServico" aria-label="Cancelar">✕</button></div>${listaServicos()}</div>`;
-CHANGE.escolheServico = el => {
-  const cx = el.closest('.campo-servico');
-  if (el.value === '__novo') { el.value = el.dataset.antes; cx.querySelector('.novo-servico').hidden = false; cx.querySelector('[data-novo-servico]').focus(); return; }
-  el.dataset.antes = el.value;
+// Listas em que dá para criar uma opção ali mesmo, sem trocar de tela nem perder
+// o que já foi preenchido. `criar` devolve o item, novo ou já existente.
+const acharOuCriar = (lista, nome, novo) => { let x = lista.find(y => normTxt(y.nome) === normTxt(nome)); if (x) x.arquivado = false; else { x = novo(); lista.push(x); } return x; };
+const optsTipos = sel => D.config.tipos.filter(t => !t.arquivado || t.id === sel).map(t => opt(t.id, t.nome, sel)).join('');
+const optsCategorias = receita => sel => D.config.categorias.filter(c => (c.tipo === 'receita') === receita).map(c => opt(c.id, c.nome, sel)).join('');
+const criarCategoria = tipo => nome => { let x = D.config.categorias.find(c => normTxt(c.nome) === normTxt(nome) && (c.tipo === 'receita') === (tipo === 'receita')); if (!x) { x = { id: uid(), nome, tipo }; D.config.categorias.push(x); } return x; };
+const LISTAS = {
+  servico: { opts: optsServicos, novo: '+ Adicionar outro serviço…', dica: 'Escreva o serviço', sugestoes: SERVICOS_SUGERIDOS, criar: nome => acharOuCriar(D.config.servicos, nome, () => servicoNovo(nome)) },
+  tipo: { opts: optsTipos, novo: '+ Adicionar outro tipo…', dica: 'Ex.: Aulas', sugestoes: TIPOS_SUGERIDOS, criar: nome => acharOuCriar(D.config.tipos, nome, () => ({ id: uid(), nome })) },
+  catReceita: { opts: optsCategorias(true), novo: '+ Adicionar outra categoria…', dica: 'Escreva a categoria', sugestoes: [], criar: criarCategoria('receita') },
+  catDespesa: { opts: optsCategorias(false), novo: '+ Adicionar outra categoria…', dica: 'Escreva a categoria', sugestoes: [], criar: criarCategoria('variavel') },
 };
-function criarServicoDoCampo(cx) {
-  const campoTxt = cx.querySelector('[data-novo-servico]'), nome = campoTxt.value.trim().replace(/\s+/g, ' ');
-  if (!nome) { campoTxt.focus(); return; }
-  let s = D.config.servicos.find(x => normTxt(x.nome) === normTxt(nome));
-  if (s) s.arquivado = false; else { s = servicoNovo(nome); D.config.servicos.push(s); }
-  registrar(`Serviço adicionado: ${s.nome}`); persistir();
-  $$('select[name="servicoId"]').forEach(sl => { if (![...sl.options].some(o => o.value === s.id)) sl.insertBefore(new Option(s.nome, s.id), sl.querySelector('option[value="__novo"]')); });
-  campoTxt.value = ''; cx.querySelector('.novo-servico').hidden = true;
-  const sel = cx.querySelector('select'); sel.value = s.id; sel.dispatchEvent(new Event('change', { bubbles: true }));
-  toast(`"${s.nome}" adicionado aos seus serviços.`);
+const campoLista = (lista, name, label, sel, obrig) => {
+  const L = LISTAS[lista];
+  return `<div class="f campo-lista" data-lista="${lista}"><label><span>${esc(label)}${obrig ? ' <i>*</i>' : ''}</span>
+  <select name="${name}" data-lista="${lista}" data-change="escolheLista" data-antes="${esc(sel || '')}">${L.opts(sel)}<option value="__novo">${L.novo}</option></select></label>
+  <div class="novo-item" hidden><input type="text" data-novo-item list="sug-${lista}" maxlength="60" placeholder="${esc(L.dica)}" aria-label="${esc(L.dica)}"><button type="button" class="btn btn-sm btn-primary" data-act="criarItem">Adicionar</button><button type="button" class="btn btn-sm" data-act="cancelarItem" aria-label="Cancelar">✕</button></div><datalist id="sug-${lista}">${L.sugestoes.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
+};
+const campoServico = (label, sel, obrig) => campoLista('servico', 'servicoId', label, sel || servicoPadrao()?.id, obrig);
+CHANGE.escolheLista = el => {
+  if (el.value !== '__novo') { el.dataset.antes = el.value; return; }
+  const cx = el.closest('.campo-lista');
+  el.value = el.dataset.antes; if (!el.value || el.value === '__novo') el.selectedIndex = 0;
+  cx.querySelector('.novo-item').hidden = false; cx.querySelector('[data-novo-item]').focus();
+};
+function criarItemDaLista(cx) {
+  const txt = cx.querySelector('[data-novo-item]'), nome = txt.value.trim().replace(/\s+/g, ' ');
+  if (!nome) { txt.focus(); return; }
+  const x = LISTAS[cx.dataset.lista].criar(nome);
+  registrar(`Adicionado à lista: ${x.nome}`); persistir();
+  $$(`select[data-lista="${cx.dataset.lista}"]`).forEach(sl => { if (![...sl.options].some(o => o.value === x.id)) sl.insertBefore(new Option(x.nome, x.id), sl.querySelector('option[value="__novo"]')); });
+  txt.value = ''; cx.querySelector('.novo-item').hidden = true;
+  const sel = cx.querySelector('select'); sel.value = x.id; sel.dispatchEvent(new Event('change', { bubbles: true }));
+  toast(`"${x.nome}" adicionado.`);
 }
-ACT.criarServico = el => criarServicoDoCampo(el.closest('.campo-servico'));
-ACT.cancelarServico = el => { const cx = el.closest('.campo-servico'); cx.querySelector('[data-novo-servico]').value = ''; cx.querySelector('.novo-servico').hidden = true; };
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches?.('[data-novo-servico]')) { ev.preventDefault(); criarServicoDoCampo(ev.target.closest('.campo-servico')); } });
+ACT.criarItem = el => criarItemDaLista(el.closest('.campo-lista'));
+ACT.cancelarItem = el => { const cx = el.closest('.campo-lista'); cx.querySelector('[data-novo-item]').value = ''; cx.querySelector('.novo-item').hidden = true; };
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches?.('[data-novo-item]')) { ev.preventDefault(); criarItemDaLista(ev.target.closest('.campo-lista')); } });
 
 function linkWhatsApp(c, s) {
   if (!c) return null;

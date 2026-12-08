@@ -115,7 +115,8 @@ ACT.editarSessao = el => {
     body: `<form data-submit="salvarSessao" data-id="${s.id}" id="f-sess">
       <div class="cols">${campo('Data', inp('data', s.data, 'type="date" required'), true)}${campo('Início', inp('inicio', s.inicio, 'type="time" required'))}${campo('Fim', inp('fim', s.fim, 'type="time" required'))}</div>
       <div class="cols">${campo('Modalidade', `<select name="modalidade">${opts([['presencial', 'Presencial'], ['online', 'Online']], s.modalidade)}</select>`)}${campoServico('Serviço', s.servicoId)}
-      ${cliente(s.clienteId)?.plano.tipo === 'sessao' ? campo('Valor (R$)', inp('valor', s.valor, 'type="text" inputmode="decimal"')) : ''}</div>
+      ${s.pagamentoId ? '' : campo('Valor (R$)', inp('valor', valorCampo(s.valor) || '0', 'type="text" inputmode="decimal"'))}${campoLista('tipo', 'prop', 'Tipo de receita', tipoSessao(s))}</div>
+      ${s.pagamentoId ? `<p class="tiny">Esta sessão está paga (${moedaBR(s.valor)}). Para mudar o valor ou a data do pagamento, <button type="button" class="link-btn" data-act="editarPagamento" data-id="${s.pagamentoId}">edite o pagamento</button>.</p>` : ''}
       ${s.serieId ? '<p class="tiny">Alterar aqui muda só esta sessão. Para mudar o horário fixo, use "Editar horários e recorrência" na ficha.</p>' : ''}
     </form>`,
     foot: `<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-sess">Salvar</button>`,
@@ -127,6 +128,7 @@ SUBMIT.salvarSessao = (f, d) => {
   const mudouData = s.data !== d.data || s.inicio !== d.inicio;
   Object.assign(s, { data: d.data, inicio: d.inicio, fim: d.fim, modalidade: d.modalidade, servicoId: d.servicoId });
   if ('valor' in d && !s.pagamentoId) s.valor = num(d.valor);
+  if (d.prop !== tipoSessao(s)) s.prop = d.prop;
   s.semHorario = false; delete s.importado;
   fecharFolha();
   salvar(mudouData ? `Sessão remarcada para ${dataBR(d.data)} ${d.inicio}` : 'Sessão editada', s.clienteId);

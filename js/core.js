@@ -37,7 +37,13 @@ const hmMin = hm => { const [h, m] = (hm || '0:0').split(':').map(Number); retur
 const minHm = n => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
 const somaMin = (hm, n) => minHm(hmMin(hm) + n);
 const horaTxt = hm => { if (!hm) return ''; const [h, m] = hm.split(':'); return m === '00' ? `${+h}h` : `${+h}h${m}`; };
-const num = v => { const n = parseFloat(String(v ?? '').replace(/\./g, (m, i, s) => (s.includes(',') ? '' : m)).replace(',', '.')); return isFinite(n) ? n : 0; };
+const num = v => {
+  let t = String(v ?? '').replace(/[R$\s]/g, '');
+  // "1.200,50" e "1.200" são mil e duzentos; "1200.5" (valor guardado) é decimal
+  if (t.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  const n = parseFloat(t); return isFinite(n) ? n : 0;
+};
+const valorCampo = v => (v ? String(Math.round(v * 100) / 100).replace('.', ',') : '');
 const normTxt = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const iniciais = nome => (nome || '?').trim().split(/\s+/).filter(Boolean).map(p => p[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase();
 const primeiroNome = nome => (nome || '').trim().split(/\s+/)[0] || '';
@@ -135,6 +141,7 @@ function modelosPadrao() {
   ];
 }
 
+const TIPOS_SUGERIDOS = ['Aulas', 'Palestras', 'Cursos', 'Supervisão', 'Grupos de estudo', 'Consultoria', 'Convênio', 'Pesquisa', 'Plantão', 'Textos e publicações'];
 const SERVICOS_SUGERIDOS = ['Psicanálise', 'Psicoterapia individual', 'Psicoterapia de casal', 'Psicoterapia familiar', 'Psicoterapia de grupo', 'Atendimento de crianças', 'Atendimento de adolescentes', 'Orientação parental', 'Orientação profissional', 'Avaliação psicológica', 'Entrevista inicial', 'Supervisão clínica'];
 // `recibo`: como o serviço aparece em "sessões de ..." nos recibos
 const servicoNovo = nome => ({ id: uid(), nome, recibo: nome.toLowerCase(), valor: 0, duracao: D.config.agenda.duracao || 50, padrao: false, campos: [...(servicoPadrao()?.campos || ['antes', 'anotacoes', 'evolucao'])] });
@@ -162,6 +169,7 @@ function dadosPadrao() {
         { id: 'c-formacao', nome: 'Formação e cursos', tipo: 'variavel' }, { id: 'c-material', nome: 'Material', tipo: 'variavel' },
         { id: 'c-impostos', nome: 'Impostos', tipo: 'imposto' }, { id: 'c-outras-desp', nome: 'Outras despesas', tipo: 'variavel' },
       ],
+      tipos: [{ id: 'clinica', nome: 'Clínica' }, { id: 'particular', nome: 'Particular' }],
       lembrete: 'Olá, {nome}! Passando para lembrar da nossa sessão {quando}, às {hora}. Até lá.',
       modelos: modelosPadrao(),
       anamnese: anamnesePadrao(),
@@ -245,6 +253,10 @@ const cliente = id => D.clientes.find(c => c.id === id);
 const sessao = id => D.sessoes.find(s => s.id === id);
 const servico = id => D.config.servicos.find(s => s.id === id);
 const servicoPadrao = () => (D ? D.config.servicos.find(s => s.padrao) || D.config.servicos[0] : null);
+const tipoFin = id => D.config.tipos.find(t => t.id === id);
+const nomeTipo = id => tipoFin(id)?.nome || 'Clínica';
+// Tipo da receita: o da própria sessão; senão, o do plano do cliente
+const tipoSessao = s => s.prop || cliente(s.clienteId)?.plano.prop || 'clinica';
 const juntarE = arr => (arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ') + ' e ' + arr[arr.length - 1]);
 // "psicoterapia", "avaliação psicológica e supervisão clínica"... conforme as sessões
 const servicosTxt = sessoes => juntarE([...new Set(sessoes.map(s => servico(s.servicoId)?.recibo).filter(Boolean))]) || 'psicoterapia';
@@ -356,7 +368,7 @@ function gerarMensalidades() {
       if (D.lancamentos.some(l => l.clienteId === c.id && l.importado === 'financas' && mesDe(l.venc) === mk)) continue;
       const chave = `mens:${c.id}:${mk}`;
       if (D.lancamentos.some(l => l.chave === chave)) continue;
-      D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: 'clinica', categoriaId: 'c-mensal', descricao: `Mensalidade ${nomeMes(mk)}`, valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), pagoEm: null, clienteId: c.id, auto: true });
+      D.lancamentos.push({ id: uid(), chave, tipo: 'receita', prop: c.plano.prop || 'clinica', categoriaId: 'c-mensal', descricao: `Mensalidade ${nomeMes(mk)}`, valor: c.plano.valor, venc: vencMensalidade(c.plano, mk), pagoEm: null, clienteId: c.id, auto: true });
     }
   }
 }
@@ -370,11 +382,11 @@ function gerarAutomaticos() { if (!D) return; gerarSeries(); gerarMensalidades()
 function itensReceita() {
   const sess = D.sessoes.filter(cobravel).map(s => ({
     k: 'sessao', id: s.id, clienteId: s.clienteId, valor: s.valor, venc: vencimento(s), data: s.data,
-    pagoEm: s.pagamentoId ? pagamento(s.pagamentoId)?.data : null, desc: `Sessão ${dataBR(s.data)}`, ref: s,
+    pagoEm: s.pagamentoId ? pagamento(s.pagamentoId)?.data : null, desc: `Sessão ${dataBR(s.data)}`, prop: tipoSessao(s), ref: s,
   }));
   const lanc = D.lancamentos.filter(l => l.tipo === 'receita' && !l.cancelado).map(l => ({
     k: 'lanc', id: l.id, clienteId: l.clienteId, valor: l.valor, venc: l.venc, data: l.venc,
-    pagoEm: l.pagoEm, desc: l.descricao || categoria(l.categoriaId)?.nome || 'Receita', ref: l,
+    pagoEm: l.pagoEm, desc: l.descricao || categoria(l.categoriaId)?.nome || 'Receita', prop: l.prop || 'clinica', ref: l,
   }));
   return [...sess, ...lanc];
 }

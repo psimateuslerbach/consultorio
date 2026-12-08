@@ -141,9 +141,10 @@ function formCadastro(c, novo) {
     </div>
     <div class="cols">
       ${campo('Plano financeiro', `<select name="plano.tipo" data-change="tipoPlano">${opts([['sessao', 'Por sessão'], ['mensal', 'Por mês (mensalista)'], ['isento', 'Isento']], pl.tipo)}</select>`, true)}
-      <label class="f" data-plano="valor"${pl.tipo === 'isento' ? ' hidden' : ''}><span>${pl.tipo === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão'} (R$)</span>${inp('plano.valor', pl.valor || '', 'type="text" inputmode="decimal" placeholder="0,00"')}</label>
+      <label class="f" data-plano="valor"${pl.tipo === 'isento' ? ' hidden' : ''}><span>${pl.tipo === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão'} (R$)</span>${inp('plano.valor', valorCampo(pl.valor), 'type="text" inputmode="decimal" placeholder="0,00"')}</label>
       <label class="f" data-plano="venc"${pl.tipo !== 'sessao' ? ' hidden' : ''}><span>Vencimento</span><select name="plano.vencimento" data-change="tipoPlano">${opts(VENCIMENTOS, pl.vencimento)}</select></label>
       <label class="f" data-plano="dia"${pl.tipo !== 'mensal' ? ' hidden' : ''}><span>Dia do vencimento</span><select name="plano.diaVenc">${opts([['fim', 'Último dia do mês'], ...Array.from({ length: 28 }, (_, i) => [i + 1, `Dia ${i + 1}`])], pl.diaVenc)}</select></label>
+      <div data-plano="tipo"${pl.tipo === 'isento' ? ' hidden' : ''}>${campoLista('tipo', 'plano.prop', 'Tipo de receita', pl.prop || 'clinica')}</div>
       <label class="f" data-plano="forma"${pl.tipo === 'isento' ? ' hidden' : ''}><span>Forma de pagamento preferencial</span><select name="plano.forma">${optsFormas(pl.forma)}</select></label>
     </div>
     <p class="tiny" data-plano="explica">${explicaPlano(pl.tipo, pl.vencimento)}</p>
@@ -205,7 +206,7 @@ CHANGE.tipoPlano = el => {
   f.querySelector('[data-plano="valor"] span').textContent = (t === 'mensal' ? 'Valor da mensalidade' : 'Valor da sessão') + ' (R$)';
   f.querySelector('[data-plano="venc"]').hidden = t !== 'sessao';
   f.querySelector('[data-plano="dia"]').hidden = t !== 'mensal';
-  f.querySelector('[data-plano="forma"]').hidden = t === 'isento';
+  f.querySelector('[data-plano="forma"]').hidden = f.querySelector('[data-plano="tipo"]').hidden = t === 'isento';
   f.querySelector('[data-plano="explica"]').textContent = explicaPlano(t, f.elements['plano.vencimento'].value);
 };
 
@@ -214,11 +215,13 @@ SUBMIT.salvarCliente = (f, d) => {
   const c = novo ? clienteNovo() : cliente(f.dataset.id);
   if (!c) return;
   if (!d.nome.trim()) { toast('Informe o nome.'); return; }
+  const propAntes = c.plano.prop || 'clinica';
+  const valorAntes = c.plano.tipo === 'sessao' ? c.plano.valor : 0;
   const statusAntes = c.status, servicoAntes = c.servicoId;
   Object.assign(c, { nome: d.nome.trim(), nomeSocial: d.nomeSocial.trim(), celular: d.celular, email: d.email, cpf: d.cpf, rg: d.rg, nascimento: d.nascimento, genero: d.genero, obs: d.obs, status: d.status, inicio: d.inicio, servicoId: d.servicoId, modalidade: d.modalidade, grupo: d.grupo });
   const desde = c.plano.tipo === 'mensal' && !novo ? c.plano.desde : (novo && d.inicio ? mesDe(d.inicio) : mesDe(hoje()));
   delete c.importado; // editado à mão: não some mais ao desfazer uma importação
-  c.plano = { desde, tipo: d['plano.tipo'], valor: num(d['plano.valor']), vencimento: d['plano.vencimento'], diaVenc: d['plano.diaVenc'] === 'fim' ? 'fim' : Math.min(28, Math.max(1, parseInt(d['plano.diaVenc'], 10) || 10)), forma: d['plano.forma'] };
+  c.plano = { prop: d['plano.prop'], desde, tipo: d['plano.tipo'], valor: num(d['plano.valor']), vencimento: d['plano.vencimento'], diaVenc: d['plano.diaVenc'] === 'fim' ? 'fim' : Math.min(28, Math.max(1, parseInt(d['plano.diaVenc'], 10) || 10)), forma: d['plano.forma'] };
   for (const k of ['cep', 'cidade', 'uf', 'logradouro', 'numero', 'bairro', 'complemento']) c.endereco[k] = d['endereco.' + k];
   for (const k of ['naturalidade', 'escolaridade', 'profissao', 'contatoNome', 'contatoParentesco', 'contatoTelefone', 'origem', 'encaminhadoPor', 'cor']) c.adicionais[k] = d['ad.' + k];
   c.adicionais.tags = d['ad.tags'].split(',').map(t => t.trim()).filter(Boolean);
@@ -236,10 +239,24 @@ SUBMIT.salvarCliente = (f, d) => {
     D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada && sr.servicoId === servicoAntes).forEach(sr => { sr.servicoId = c.servicoId; });
     D.sessoes.filter(x => x.clienteId === c.id && x.data >= hoje() && aguardando(x) && !x.pagamentoId && x.servicoId === servicoAntes).forEach(x => { x.servicoId = c.servicoId; });
   }
+  // Trocou o tipo de receita: as próximas acompanham; as que já passaram, só se a pessoa quiser
+  if (!novo && propAntes !== c.plano.prop) {
+    const ant = D.sessoes.filter(x => x.clienteId === c.id && !x.prop && x.valor > 0 && (x.data < hoje() || x.pagamentoId));
+    const lancs = D.lancamentos.filter(l => l.clienteId === c.id && l.tipo === 'receita' && (l.prop || 'clinica') === propAntes);
+    const antigos = lancs.filter(l => l.pagoEm || l.venc < hoje()), n = ant.length + antigos.length;
+    const todas = n > 0 && confirma(`Mudar também as ${n} receitas antigas de ${nomeCliente(c)} de "${nomeTipo(propAntes)}" para "${nomeTipo(c.plano.prop)}"?\n\nCancelar muda só daqui para a frente.`);
+    if (!todas) ant.forEach(x => { x.prop = propAntes; });
+    lancs.forEach(l => { if (todas || (l.auto && !antigos.includes(l))) l.prop = c.plano.prop; });
+  }
   // Mensalidade em aberto, deste mês em diante, acompanha o novo dia de vencimento
   if (c.plano.tipo === 'mensal') D.lancamentos.filter(l => l.auto && l.clienteId === c.id && !l.pagoEm && mesDe(l.venc) >= mesDe(hoje())).forEach(l => { l.venc = vencMensalidade(c.plano, mesDe(l.venc)); });
-  // Sessões futuras ainda não pagas acompanham o novo valor do plano
-  if (!novo) D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId).forEach(s => { s.valor = c.plano.tipo === 'sessao' ? c.plano.valor : 0; });
+  // Trocou o valor do plano: as próximas sessões que seguiam o valor antigo acompanham.
+  // As que tiveram o valor alterado à mão ficam como estão
+  const valorAgora = c.plano.tipo === 'sessao' ? c.plano.valor : 0;
+  if (!novo && valorAgora !== valorAntes) {
+    D.sessoes.filter(s => s.clienteId === c.id && s.data >= hoje() && aguardando(s) && !s.pagamentoId && s.valor === valorAntes).forEach(s => { s.valor = valorAgora; });
+    D.series.filter(sr => sr.clienteId === c.id && !sr.encerrada && sr.valor === valorAntes).forEach(sr => { sr.valor = valorAgora; });
+  }
   salvar(novo ? 'Cliente cadastrado' : 'Cadastro atualizado', c.id);
   toast(novo ? 'Cliente cadastrado.' : 'Dados atualizados.');
   go('cliente', { id: c.id, aba: 'principal' });

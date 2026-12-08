@@ -3,11 +3,11 @@
 // formas de pagamento, categorias, lembrete) e Minha clínica (meus dados,
 // exportar/importar registros, segurança, logs).
 
-const ABAS_CFG = [['agenda', 'Agenda'], ['servicos', 'Serviços'], ['formulario', 'Formulário de sessão'], ['modelos', 'Modelos de documento'], ['anamnese', 'Modelos de anamnese'], ['formas', 'Formas de pagamento'], ['categorias', 'Categorias financeiras'], ['lembrete', 'Lembrete de sessão']];
+const ABAS_CFG = [['agenda', 'Agenda'], ['servicos', 'Serviços'], ['formulario', 'Formulário de sessão'], ['modelos', 'Modelos de documento'], ['anamnese', 'Modelos de anamnese'], ['formas', 'Formas de pagamento'], ['tipos', 'Tipos de receita'], ['categorias', 'Categorias financeiras'], ['lembrete', 'Lembrete de sessão']];
 
 VIEWS.config = p => {
   const aba = p.aba || 'agenda';
-  return pageHead('Configuração') + subnav(ABAS_CFG, aba, 'abaCfg') + { agenda: cfgAgenda, servicos: cfgServicos, formulario: cfgFormulario, modelos: cfgModelos, anamnese: cfgAnamnese, formas: cfgFormas, categorias: cfgCategorias, lembrete: cfgLembrete }[aba](p);
+  return pageHead('Configuração') + subnav(ABAS_CFG, aba, 'abaCfg') + { agenda: cfgAgenda, servicos: cfgServicos, formulario: cfgFormulario, modelos: cfgModelos, anamnese: cfgAnamnese, formas: cfgFormas, tipos: cfgTipos, categorias: cfgCategorias, lembrete: cfgLembrete }[aba](p);
 };
 ACT.abaCfg = el => go('config', { aba: el.dataset.k });
 
@@ -135,6 +135,41 @@ SUBMIT.salvarFormas = (f, d) => {
   D.config.formas.forEach((x, i) => { x.nome = (d[`nome${i}`] || x.nome).trim(); x.dias = Math.max(0, +d[`dias${i}`] || 0); });
   if (d.novaNome.trim()) D.config.formas.push({ id: uid(), nome: d.novaNome.trim(), dias: Math.max(0, +d.novaDias || 0) });
   salvar('Formas de pagamento atualizadas'); toast('Salvo.');
+};
+
+// Tipos de receita e despesa: Clínica, Particular, Aulas... valem para os dois
+const usosTipo = id => [...D.lancamentos.map(l => l.prop || 'clinica'), ...D.sessoes.filter(s => s.valor > 0).map(tipoSessao), ...D.clientes.map(c => c.plano.prop || 'clinica')].filter(x => x === id).length;
+function cfgTipos() {
+  const ativos = D.config.tipos.filter(t => !t.arquivado), arq = D.config.tipos.filter(t => t.arquivado);
+  const faltam = TIPOS_SUGERIDOS.filter(n => !D.config.tipos.some(t => normTxt(t.nome) === normTxt(n)));
+  return `<div class="hint-box">Separe de onde vem o dinheiro, como clínica, aulas ou palestras. Os mesmos tipos servem para receitas e despesas, e aparecem como filtro no Financeiro.</div>
+  <form data-submit="novoTipo" class="card" style="margin-bottom:14px">${campo('Adicionar um tipo', `<span style="display:flex;gap:8px"><input type="text" name="nome" maxlength="60" placeholder="Escreva o tipo" autocomplete="off" required><button class="btn btn-primary">Adicionar</button></span>`)}
+    ${faltam.length ? `<p class="tiny" style="margin:12px 0 6px">Ou toque numa sugestão:</p><div class="chips">${faltam.map(n => `<button type="button" class="chip" data-act="tipoSugerido" data-n="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}</form>
+  <div class="card">${ativos.map(t => `<div class="row"><div class="main" data-act="editarTipo" data-id="${t.id}"><div class="t">${esc(t.nome)}</div><div class="s">${usosTipo(t.id) ? 'em uso' : 'sem uso ainda'}</div></div><button class="btn btn-sm" data-act="editarTipo" data-id="${t.id}">Editar</button></div>`).join('')}</div>
+  ${arq.length ? `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Arquivados</h2></div>${arq.map(t => `<div class="row"><div class="main"><div class="t">${esc(t.nome)}</div></div><button class="btn btn-sm" data-act="reativarTipo" data-id="${t.id}">Reativar</button></div>`).join('')}</div>` : ''}`;
+}
+const adicionarTipo = nome => { nome = nome.trim().replace(/\s+/g, ' '); if (!nome) return; const n = D.config.tipos.length, t = LISTAS.tipo.criar(nome); salvar(`Tipo de receita: ${t.nome}`); toast(D.config.tipos.length > n ? `"${t.nome}" adicionado.` : `"${t.nome}" já está na lista.`); };
+SUBMIT.novoTipo = (f, d) => adicionarTipo(d.nome);
+ACT.tipoSugerido = el => adicionarTipo(el.dataset.n);
+ACT.reativarTipo = el => { tipoFin(el.dataset.id).arquivado = false; salvar('Tipo reativado'); };
+ACT.editarTipo = el => {
+  const t = tipoFin(el.dataset.id);
+  abrirFolha(() => ({
+    title: 'Editar tipo',
+    body: `<form data-submit="salvarTipo" data-id="${t.id}" id="f-tipo">${campo('Nome', inp('nome', t.nome, 'type="text" maxlength="60" required'), true)}</form>`,
+    foot: `${t.id === 'clinica' ? '' : `<button class="btn btn-danger" data-act="apagarTipo" data-id="${t.id}">Excluir</button><span class="grow"></span>`}<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-tipo">Salvar</button>`,
+  }));
+};
+SUBMIT.salvarTipo = (f, d) => {
+  const t = tipoFin(f.dataset.id), nome = d.nome.trim();
+  if (!nome || D.config.tipos.some(x => x !== t && normTxt(x.nome) === normTxt(nome))) { toast(nome ? 'Já existe um tipo com esse nome.' : 'Escreva o nome.'); return; }
+  t.nome = nome; fecharFolha(); salvar('Tipo renomeado');
+};
+ACT.apagarTipo = el => {
+  const t = tipoFin(el.dataset.id), n = usosTipo(t.id);
+  if (!confirma(n ? `"${t.nome}" está em uso. Ele sai das opções, mas continua no que já foi lançado. Arquivar?` : `Excluir "${t.nome}"?`)) return;
+  if (n) t.arquivado = true; else D.config.tipos = D.config.tipos.filter(x => x !== t);
+  fecharFolha(); salvar(n ? 'Tipo arquivado' : 'Tipo excluído');
 };
 
 function cfgCategorias() {

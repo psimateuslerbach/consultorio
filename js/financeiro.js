@@ -38,40 +38,52 @@ function finPainel(mk) {
     <div class="legend"><span><i style="background:var(--ok)"></i>Receitas</span><span><i style="background:var(--danger)"></i>Despesas</span></div></div>`;
 }
 
+// Um botão por tipo, com o total de cada um; tocar filtra a lista
+function chipsTipo(itens, p, atual) {
+  const tot = {}; itens.forEach(x => { const k = x.prop || 'clinica'; tot[k] = (tot[k] || 0) + x.valor; });
+  const ids = D.config.tipos.filter(t => !t.arquivado || tot[t.id]).map(t => t.id);
+  return `<div class="chips" style="margin-bottom:14px">${['todas', ...ids].map(k => `<button class="chip${atual === k ? ' on' : ''}" ${rotaAttr('financeiro', { ...p, prop: k })}>${k === 'todas' ? 'Todos os tipos' : esc(nomeTipo(k))}<span class="n">${moeda(k === 'todas' ? somar(itens, x => x.valor) : tot[k] || 0)}</span></button>`).join('')}</div>`;
+}
+const propAtual = p => (p.prop && p.prop !== 'todas' && tipoFin(p.prop) ? p.prop : 'todas');
+// Alterar: paga pelo "Pagar" edita o pagamento; sessão edita a sessão; o resto, o lançamento
+const attrEditarReceita = it => (it.ref.pagamentoId ? `data-act="editarPagamento" data-id="${it.ref.pagamentoId}"` : it.k === 'sessao' ? `data-act="editarSessao" data-id="${it.id}"` : `data-act="editarLanc" data-id="${it.id}"`);
 function finReceitas(mk, p) {
-  const sit = p.sit || 'todas';
-  const itens = itensReceita().filter(it => noPeriodo(it, mk)).filter(it => sit === 'todas' || (sit === 'pago' ? it.pagoEm : !it.pagoEm)).sort((a, b) => (a.pagoEm || a.venc).localeCompare(b.pagoEm || b.venc));
-  const todos = itensReceita().filter(it => noPeriodo(it, mk));
-  return `<div class="toolbar"><button class="btn btn-primary" data-act="novoLanc" data-tipo="receita">+ Adicionar receita</button><button class="btn" data-act="exportarReceitas" data-mes="${mk}">⬇ Excel (CSV)</button><span class="grow"></span>
+  const sit = p.sit || 'todas', prop = propAtual(p);
+  const doMes = itensReceita().filter(it => noPeriodo(it, mk));
+  const todos = doMes.filter(it => prop === 'todas' || it.prop === prop);
+  const itens = todos.filter(it => sit === 'todas' || (sit === 'pago' ? it.pagoEm : !it.pagoEm)).sort((a, b) => (a.pagoEm || a.venc).localeCompare(b.pagoEm || b.venc));
+  return `<div class="toolbar"><button class="btn btn-primary" data-act="novoLanc" data-tipo="receita"${prop !== 'todas' ? ` data-prop="${esc(prop)}"` : ''}>+ Adicionar receita</button><button class="btn" data-act="exportarReceitas" data-mes="${mk}">⬇ Excel (CSV)</button><span class="grow"></span>
     <select class="pill-select" data-change="filtroFin">${opts([['todas', 'Situação: todas'], ['pago', 'Pagas'], ['aberto', 'Não pagas']], sit)}</select></div>
+  ${chipsTipo(doMes, p, prop)}
   <div class="stats"><div class="stat"><div class="k">Total previsto</div><div class="v">${moeda(somar(todos, x => x.valor))}</div></div>
     <div class="stat ok"><div class="k">Receitas pagas</div><div class="v">${moeda(somar(todos.filter(x => x.pagoEm), x => x.valor))}</div></div>
     <div class="stat warn"><div class="k">Receitas não pagas</div><div class="v">${moeda(somar(todos.filter(x => !x.pagoEm), x => x.valor))}</div></div></div>
   <div class="hint-box">Aqui entram as receitas <b>pagas em ${esc(nomeMes(mk))}</b> e as <b>não pagas com vencimento em ${esc(nomeMes(mk))}</b>. Toda sessão agendada de cliente "por sessão" já aparece como receita prevista.</div>
-  <div class="card"><div class="table-wrap"><table><thead><tr><th>Situação</th><th>Descrição</th><th>Cliente</th><th>Vencimento</th><th class="num">Valor</th><th></th></tr></thead><tbody>
-  ${itens.length ? itens.map(it => `<tr><td>${it.pagoEm ? badge('Pago', 'ok') : it.venc < hoje() ? badge('Atrasado', 'bad') : badge('Não pago', 'warn')}</td><td>${esc(it.desc)}${it.k === 'lanc' ? ` <span class="tiny">${esc(categoria(it.ref.categoriaId)?.nome || '')}</span>` : ''}</td><td>${nomeItem(it)}</td><td>${dataBR(it.venc)}</td><td class="num">${moeda(it.valor)}</td>
-    <td>${it.pagoEm ? (it.ref.pagamentoId ? `<button class="btn btn-sm" data-act="verPagamento" data-id="${it.ref.pagamentoId}">Ver</button>` : `<button class="btn btn-sm" data-act="editarLanc" data-id="${it.id}">Editar</button>`) : it.clienteId ? `<button class="btn btn-sm btn-primary" data-act="pagar" data-c="${it.clienteId}" data-${it.k === 'sessao' ? 's' : 'l'}="${it.id}">Pagar</button>` : `<button class="btn btn-sm" data-act="editarLanc" data-id="${it.id}">Editar</button>`}</td></tr>`).join('') : `<tr><td colspan="6">${vazio('Nenhuma receita no período.')}</td></tr>`}
+  <div class="card"><div class="table-wrap"><table><thead><tr><th>Situação</th><th>Descrição</th><th>Cliente</th><th>Tipo</th><th>Vencimento</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+  ${itens.length ? itens.map(it => `<tr><td>${it.pagoEm ? badge('Pago', 'ok') : it.venc < hoje() ? badge('Atrasado', 'bad') : badge('Não pago', 'warn')}</td><td>${esc(it.desc)}${it.k === 'lanc' ? ` <span class="tiny">${esc(categoria(it.ref.categoriaId)?.nome || '')}</span>` : ''}</td><td>${nomeItem(it)}</td><td>${badge(nomeTipo(it.prop), it.prop === 'clinica' ? '' : 'info')}</td><td>${dataBR(it.venc)}</td><td class="num">${moeda(it.valor)}</td>
+    <td>${!it.pagoEm && it.clienteId ? `<button class="btn btn-sm btn-primary" data-act="pagar" data-c="${it.clienteId}" data-${it.k === 'sessao' ? 's' : 'l'}="${it.id}">Pagar</button> ` : ''}${it.ref.pagamentoId ? `<button class="btn btn-sm" data-act="verPagamento" data-id="${it.ref.pagamentoId}">Ver</button> ` : ''}<button class="btn btn-sm" ${attrEditarReceita(it)}>Editar</button></td></tr>`).join('') : `<tr><td colspan="7">${vazio('Nenhuma receita no período.')}</td></tr>`}
   </tbody></table></div></div>`;
 }
 CHANGE.filtroFin = el => go('financeiro', { ...ROTA.p, sit: el.value });
 ACT.exportarReceitas = el => {
   const mk = el.dataset.mes;
-  const linhas = [['Situação', 'Descrição', 'Cliente', 'Vencimento', 'Pago em', 'Valor']];
-  itensReceita().filter(it => noPeriodo(it, mk)).forEach(it => linhas.push([it.pagoEm ? 'Pago' : 'Não pago', it.desc, it.clienteId ? nomeCliente(cliente(it.clienteId)) : '', dataBR(it.venc), dataBR(it.pagoEm), String(it.valor).replace('.', ',')]));
+  const linhas = [['Situação', 'Descrição', 'Cliente', 'Tipo', 'Vencimento', 'Pago em', 'Valor']];
+  itensReceita().filter(it => noPeriodo(it, mk)).forEach(it => linhas.push([it.pagoEm ? 'Pago' : 'Não pago', it.desc, it.clienteId ? nomeCliente(cliente(it.clienteId)) : '', nomeTipo(it.prop), dataBR(it.venc), dataBR(it.pagoEm), String(it.valor).replace('.', ',')]));
   baixarArquivo(`receitas-${mk}.csv`, csv(linhas), 'text/csv');
 };
 
 function linhaLanc(l) {
   return `<div class="row"><label class="cb" style="margin:0" title="Marcar como pago"><input type="checkbox" data-change="lancPago" data-id="${l.id}"${l.pagoEm ? ' checked' : ''}></label>
     <div class="main" data-act="editarLanc" data-id="${l.id}"><div class="t">${esc(l.descricao || categoria(l.categoriaId)?.nome || 'Lançamento')}</div>
-    <div class="s">${esc(categoria(l.categoriaId)?.nome || '')} · ${l.prop === 'particular' ? badge('Particular', 'info') : badge('Clínica')} · ${l.pagoEm ? `pago em ${dataBR(l.pagoEm)}` : `vence ${dataBR(l.venc)}`} ${!l.pagoEm && l.venc < hoje() ? badge('Atrasada', 'bad') : ''}</div></div>
+    <div class="s">${esc(categoria(l.categoriaId)?.nome || '')} · ${badge(nomeTipo(l.prop), (l.prop || 'clinica') === 'clinica' ? '' : 'info')} · ${l.pagoEm ? `pago em ${dataBR(l.pagoEm)}` : `vence ${dataBR(l.venc)}`} ${!l.pagoEm && l.venc < hoje() ? badge('Atrasada', 'bad') : ''}</div></div>
     <span class="val">${moeda(l.valor)}</span></div>`;
 }
 function finDespesas(mk, p) {
-  const prop = p.prop || 'todas';
-  const lista = despesas().filter(l => (l.pagoEm ? mesDe(l.pagoEm) : mesDe(l.venc)) === mk && (prop === 'todas' || l.prop === prop)).sort((a, b) => (a.pagoEm || a.venc).localeCompare(b.pagoEm || b.venc));
-  return `<div class="toolbar"><button class="btn btn-primary" data-act="novoLanc" data-tipo="despesa">+ Adicionar despesa</button><span class="grow"></span>
-    <div class="seg">${[['todas', 'Todas'], ['clinica', 'Clínica'], ['particular', 'Particular']].map(([k, l]) => `<button class="${prop === k ? 'on' : ''}" ${rotaAttr('financeiro', { ...p, prop: k })}>${l}</button>`).join('')}</div></div>
+  const prop = propAtual(p);
+  const doMes = despesas().filter(l => (l.pagoEm ? mesDe(l.pagoEm) : mesDe(l.venc)) === mk);
+  const lista = doMes.filter(l => prop === 'todas' || (l.prop || 'clinica') === prop).sort((a, b) => (a.pagoEm || a.venc).localeCompare(b.pagoEm || b.venc));
+  return `<div class="toolbar"><button class="btn btn-primary" data-act="novoLanc" data-tipo="despesa"${prop !== 'todas' ? ` data-prop="${esc(prop)}"` : ''}>+ Adicionar despesa</button></div>
+  ${chipsTipo(doMes, p, prop)}
   <div class="stats"><div class="stat"><div class="k">Despesas previstas</div><div class="v">${moeda(somar(lista, x => x.valor))}</div></div>
     <div class="stat ok"><div class="k">Pagas</div><div class="v">${moeda(somar(lista.filter(x => x.pagoEm), x => x.valor))}</div></div>
     <div class="stat warn"><div class="k">A pagar</div><div class="v">${moeda(somar(lista.filter(x => !x.pagoEm), x => x.valor))}</div></div></div>
@@ -196,9 +208,43 @@ ACT.verPagamento = el => abrirFolha(() => {
       <dt>Recibo</dt><dd>${pg.recibo === 'manual' ? 'Recibo em PDF' : pg.recibo === 'rs' ? `Receita Saúde (${pg.rs === 'emitido' ? 'emitido' : 'não emitido'})` : 'Nenhum'}</dd>${pg.obs ? `<dt>Observação</dt><dd>${esc(pg.obs)}</dd>` : ''}</dl>`,
     foot: `<button class="btn btn-danger" data-act="desfazerPg" data-id="${pg.id}">Desfazer pagamento</button><span class="grow"></span>
       ${pg.reciboDocId && D.documentos.some(x => x.id === pg.reciboDocId) ? `<button class="btn" data-act="abrirDocumento" data-id="${pg.reciboDocId}">Ver recibo</button>` : pg.valor > 0 ? `<button class="btn" data-act="gerarReciboPg" data-id="${pg.id}">Gerar recibo</button>` : ''}
-      <button class="btn btn-primary" data-act="fecharFolha">Fechar</button>`,
+      <button class="btn" data-act="editarPagamento" data-id="${pg.id}">Editar</button><button class="btn btn-primary" data-act="fecharFolha">Fechar</button>`,
   };
 });
+// Corrigir um pagamento já registrado: data, forma, valor de cada item e recibo
+ACT.editarPagamento = el => abrirFolha(() => {
+  const pg = pagamento(el.dataset.id);
+  if (!pg) return { title: 'Pagamento', body: vazio('Pagamento removido.') };
+  const itens = [...pg.sessaoIds.map(sessao).filter(Boolean).map(x => ['s', x, `Sessão ${dataBR(x.data)}`, tipoSessao(x)]), ...pg.lancIds.map(id => D.lancamentos.find(l => l.id === id)).filter(Boolean).map(x => ['l', x, x.descricao, x.prop || 'clinica'])];
+  return {
+    title: 'Editar pagamento',
+    body: `<form data-submit="salvarEdicaoPg" data-id="${pg.id}" id="f-epg"><p class="small">Cliente: <b class="sens">${esc(nomeV(cliente(pg.clienteId)))}</b></p>
+      ${itens.map(([k, x, rot, tp]) => `<fieldset class="item-pg"><legend>${esc(rot)}</legend><div class="cols">${campo('Valor (R$)', inp(`v_${k}_${x.id}`, valorCampo(x.valor) || '0', 'type="text" inputmode="decimal" required'))}${campoLista('tipo', `t_${k}_${x.id}`, 'Tipo de receita', tp)}</div></fieldset>`).join('')}
+      <div class="cols">${campo('Data de pagamento', inp('data', pg.data, 'type="date" required'), true)}${campo('Forma de pagamento', `<select name="formaId">${pg.formaId ? '' : opt('', 'Não informada', '')}${optsFormas(pg.formaId)}</select>`)}</div>
+      ${campo('Tipo de recibo', `<select name="recibo">${opts([['manual', 'Recibo (PDF)'], ['rs', 'Receita Saúde (controle de emissão)'], ['nenhum', 'Nenhum']], pg.recibo)}</select>`)}
+      ${campo('Observação', inp('obs', pg.obs || '', 'type="text"'))}</form>`,
+    foot: '<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-epg">Salvar</button>',
+  };
+});
+SUBMIT.salvarEdicaoPg = (f, d) => {
+  const pg = pagamento(f.dataset.id);
+  if (d.recibo === 'rs' && d.data > hoje()) { toast('O Receita Saúde não aceita pagamento com data futura.'); return; }
+  const novos = [...pg.sessaoIds.map(id => ['s', sessao(id)]), ...pg.lancIds.map(id => ['l', D.lancamentos.find(l => l.id === id)])].filter(x => x[1]).map(([k, x]) => ({ k, x, valor: num(d[`v_${k}_${x.id}`]), prop: d[`t_${k}_${x.id}`] }));
+  if (novos.some(n => n.valor < 0)) { toast('O valor não pode ser negativo.'); return; }
+  const mudou = pg.data !== d.data || novos.some(n => n.valor !== n.x.valor);
+  if (mudou && pg.rs === 'emitido' && !confirma('O recibo deste pagamento já foi emitido no Receita Saúde, e mudar aqui não muda lá. Se precisar, cancele e emita de novo no app da Receita.\n\nSalvar mesmo assim?')) return;
+  for (const { k, x, valor, prop } of novos) {
+    x.valor = valor;
+    if (k === 'l') { x.prop = prop; x.pagoEm = d.data; } else if (prop !== tipoSessao(x)) x.prop = prop;
+  }
+  const tinhaRecibo = pg.reciboDocId && D.documentos.some(x => x.id === pg.reciboDocId);
+  Object.assign(pg, { data: d.data, formaId: d.formaId, obs: d.obs.trim(), rs: d.recibo === 'rs' ? pg.rs || 'pendente' : null, recibo: d.recibo, valor: somar(novos, n => n.valor) });
+  if (pg.valor > 0) pg.isento = false;
+  // O PDF antigo continua em Documentos; o pagamento passa a pedir um novo
+  if (mudou) pg.reciboDocId = null;
+  fecharFolha(); salvar(`Pagamento editado: ${moedaBR(pg.valor)}`, pg.clienteId); if (PILHA.length) desenharFolha();
+  toast(mudou && tinhaRecibo ? 'Pagamento alterado. O recibo antigo ficou com os dados de antes: gere um novo em "Ver".' : 'Pagamento alterado.');
+};
 ACT.desfazerPg = el => {
   if (!confirma('Desfazer este pagamento? As sessões voltam a ficar em aberto. O recibo já gerado continua em Documentos.')) return;
   const pg = pagamento(el.dataset.id); desfazerPagamento(pg.id); fecharTodas(); salvar('Pagamento desfeito', pg.clienteId);
@@ -208,41 +254,44 @@ ACT.gerarReciboPg = el => { const doc = gerarReciboPagamento(pagamento(el.datase
 // ------------------------------------------------------------
 // Lançamentos (receita avulsa / despesa)
 // ------------------------------------------------------------
-ACT.novoLanc = el => abrirFolha(() => folhaLanc(null, el.dataset.tipo));
-ACT.editarLanc = el => abrirFolha(() => folhaLanc(D.lancamentos.find(l => l.id === el.dataset.id)));
-function folhaLanc(l, tipoNovo) {
-  const tipo = l ? l.tipo : tipoNovo;
-  const cats = D.config.categorias.filter(c => (tipo === 'receita' ? c.tipo === 'receita' : c.tipo !== 'receita'));
+ACT.novoLanc = el => abrirFolha(() => folhaLanc(null, el.dataset.tipo, el.dataset.prop));
+ACT.editarLanc = el => {
+  const l = D.lancamentos.find(x => x.id === el.dataset.id);
+  if (l.pagamentoId) ACT.editarPagamento({ dataset: { id: l.pagamentoId } }); else abrirFolha(() => folhaLanc(l));
+};
+function folhaLanc(l, tipoNovo, propNova) {
+  const tipo = l ? l.tipo : tipoNovo, receita = tipo === 'receita';
   return {
     title: `${l ? 'Editar' : 'Adicionar'} ${tipo}`,
     body: `<form data-submit="salvarLanc" data-id="${l ? l.id : ''}" data-tipo="${tipo}" id="f-lanc">
-      <div class="cols">${campo('Propriedade', `<select name="prop">${opts([['clinica', 'Clínica'], ['particular', 'Particular']], l?.prop || 'clinica')}</select>`)}
-      ${campo('Categoria financeira', `<select name="categoriaId" required>${cats.map(c => opt(c.id, c.nome, l?.categoriaId)).join('')}</select>`, true)}</div>
+      <div class="cols">${campoLista('tipo', 'prop', receita ? 'Tipo de receita' : 'Tipo de despesa', l?.prop || propNova || 'clinica')}${campoLista(receita ? 'catReceita' : 'catDespesa', 'categoriaId', 'Categoria', l?.categoriaId, true)}</div>
       ${campo('Descrição', inp('descricao', l?.descricao || '', 'type="text"'))}
       ${tipo === 'receita' ? campo('Cliente (opcional)', `<select name="clienteId">${opt('', '—', l?.clienteId || '')}${optsClientes(l?.clienteId || '', () => true)}</select>`) : ''}
-      <div class="cols">${campo('Valor (R$)', inp('valor', l ? l.valor : '', 'type="text" inputmode="decimal" required'), true)}${campo('Data de vencimento', inp('venc', l?.venc || hoje(), 'type="date" required'), true)}</div>
-      ${chk('pago', !!l?.pagoEm, 'Marcar como pago')}
+      <div class="cols">${campo('Valor (R$)', inp('valor', valorCampo(l?.valor), 'type="text" inputmode="decimal" required'), true)}${campo('Data de vencimento', inp('venc', l?.venc || hoje(), 'type="date" required'), true)}</div>
+      ${chk('pago', !!l?.pagoEm, receita ? 'Já recebi' : 'Já paguei')}
+      <div data-pagoem${l?.pagoEm ? '' : ' hidden'}>${campo(receita ? 'Recebido em' : 'Pago em', inp('pagoEm', l?.pagoEm || '', 'type="date"'))}</div>
       ${!l ? `${chk('repetir', false, 'Repetir lançamento')}<div class="cols" data-rep hidden>${campo('Recorrência', `<select name="freq">${opts([['mensal', 'Mensalmente'], ['semanal', 'Semanalmente'], ['quinzenal', 'Quinzenalmente'], ['anual', 'Anualmente']], 'mensal')}</select>`)}${campo('Terminar após (repetições)', inp('vezes', 12, 'type="number" min="2" max="120"'))}</div>` : ''}
       ${campo('Observações', `<textarea name="obs" maxlength="400" rows="2" style="min-height:60px">${esc(l?.obs || '')}</textarea>`)}
     </form>`,
     foot: `${l ? `<button class="btn btn-danger" data-act="apagarLanc" data-id="${l.id}">Excluir</button><span class="grow"></span>` : ''}<button class="btn" data-act="fecharFolha">Cancelar</button><button class="btn btn-primary" form="f-lanc">Salvar</button>`,
-    mount: sh => { const f = sh.querySelector('#f-lanc'); if (f.elements.repetir) f.elements.repetir.addEventListener('change', () => { sh.querySelector('[data-rep]').hidden = !f.elements.repetir.checked; }); },
+    mount: sh => { const f = sh.querySelector('#f-lanc'); f.elements.pago.addEventListener('change', () => { const on = f.elements.pago.checked; sh.querySelector('[data-pagoem]').hidden = !on; if (on && !f.elements.pagoEm.value) f.elements.pagoEm.value = f.elements.venc.value && f.elements.venc.value <= hoje() ? f.elements.venc.value : hoje(); }); if (f.elements.repetir) f.elements.repetir.addEventListener('change', () => { sh.querySelector('[data-rep]').hidden = !f.elements.repetir.checked; }); },
   };
 }
 SUBMIT.salvarLanc = (f, d) => {
   const valor = num(d.valor);
   if (!(valor > 0)) { toast('Informe o valor.'); return; }
+  const pagoEm = d.pago ? d.pagoEm || (d.venc <= hoje() ? d.venc : hoje()) : null;
   if (f.dataset.id) {
     const l = D.lancamentos.find(x => x.id === f.dataset.id);
-    Object.assign(l, { prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao, valor, venc: d.venc, obs: d.obs, clienteId: d.clienteId || l.clienteId || null });
-    if (!l.pagamentoId) l.pagoEm = d.pago ? (l.pagoEm || (d.venc <= hoje() ? d.venc : hoje())) : null;
+    Object.assign(l, { prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao, valor, venc: d.venc, obs: d.obs, clienteId: 'clienteId' in d && !l.auto ? d.clienteId || null : l.clienteId || null });
+    l.pagoEm = pagoEm;
     fecharFolha(); salvar('Lançamento editado'); return;
   }
   const n = d.repetir ? Math.min(120, Math.max(2, +d.vezes || 2)) : 1;
   const serieId = n > 1 ? uid() : null;
   let venc = d.venc;
   for (let i = 0; i < n; i++) {
-    D.lancamentos.push({ id: uid(), tipo: f.dataset.tipo, prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao + (n > 1 ? ` (${i + 1}/${n})` : ''), valor, venc, pagoEm: d.pago && i === 0 ? (venc <= hoje() ? venc : hoje()) : null, clienteId: d.clienteId || null, obs: d.obs, serieId });
+    D.lancamentos.push({ id: uid(), tipo: f.dataset.tipo, prop: d.prop, categoriaId: d.categoriaId, descricao: d.descricao + (n > 1 ? ` (${i + 1}/${n})` : ''), valor, venc, pagoEm: i === 0 ? pagoEm : null, clienteId: d.clienteId || null, obs: d.obs, serieId });
     venc = d.freq === 'semanal' ? addDias(venc, 7) : d.freq === 'quinzenal' ? addDias(venc, 14) : d.freq === 'anual' ? addMeses(venc, 12) : addMeses(venc, 1);
   }
   fecharFolha(); salvar(`${f.dataset.tipo === 'receita' ? 'Receita' : 'Despesa'} adicionada${n > 1 ? ` (${n}x)` : ''}`); toast('Lançamento salvo.');
